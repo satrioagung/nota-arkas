@@ -1,0 +1,339 @@
+<?php
+
+namespace App\Livewire\Institutions;
+
+use App\Models\Institution;
+use App\Services\InstitutionContext;
+use App\Services\InstitutionService;
+use DomainException;
+use Illuminate\Contracts\View\View;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+#[Layout('components.layouts.app')]
+#[Title('Lembaga')]
+class Index extends Component
+{
+    use WithPagination;
+
+    public string $search = '';
+
+    public string $filterLevel = '';
+
+    public ?int $activeInstitutionId = null;
+
+    // Form Tambah / Edit Lembaga
+    public bool $showFormModal = false;
+
+    public ?int $editingId = null;
+
+    public string $name = '';
+
+    public string $npsn = '';
+
+    public string $education_level = '';
+
+    public string $phone = '';
+
+    public string $email = '';
+
+    public string $address = '';
+
+    public string $principal_name = '';
+
+    public string $principal_nip = '';
+
+    public string $treasurer_name = '';
+
+    public string $treasurer_nip = '';
+
+    // Form Pengaturan Dokumen Lembaga
+    public bool $showSettingModal = false;
+
+    public ?int $settingInstitutionId = null;
+
+    public string $settingInstitutionName = '';
+
+    public string $paper_size = 'A4';
+
+    public string $paper_orientation = 'portrait';
+
+    public string $city = '';
+
+    public bool $show_nip = true;
+
+    public bool $show_stamp = false;
+
+    public string $footer_text = '';
+
+    // Modal Hapus Lembaga
+    public bool $showDeleteModal = false;
+
+    public ?int $deletingId = null;
+
+    public string $deletingName = '';
+
+    public bool $deletingHasProtectedData = false;
+
+    public int $deletingProtectedTxCount = 0;
+
+    public int $deletingProtectedBatchCount = 0;
+
+    public function mount(InstitutionContext $context): void
+    {
+        $this->activeInstitutionId = $context->id();
+    }
+
+    #[On('institution-switched')]
+    public function syncActiveInstitution(InstitutionContext $context): void
+    {
+        $this->activeInstitutionId = $context->id();
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFilterLevel(): void
+    {
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        $this->search = '';
+        $this->filterLevel = '';
+        $this->resetPage();
+    }
+
+    public function openCreateModal(): void
+    {
+        $this->resetForm();
+        $this->showFormModal = true;
+    }
+
+    public function openEditModal(int $id): void
+    {
+        $institution = Institution::query()->findOrFail($id);
+
+        $this->resetValidation();
+        $this->editingId = $institution->id;
+        $this->name = (string) $institution->name;
+        $this->npsn = (string) ($institution->npsn ?? '');
+        $this->education_level = (string) ($institution->education_level ?? '');
+        $this->phone = (string) ($institution->phone ?? '');
+        $this->email = (string) ($institution->email ?? '');
+        $this->address = (string) ($institution->address ?? '');
+        $this->principal_name = (string) ($institution->principal_name ?? '');
+        $this->principal_nip = (string) ($institution->principal_nip ?? '');
+        $this->treasurer_name = (string) ($institution->treasurer_name ?? '');
+        $this->treasurer_nip = (string) ($institution->treasurer_nip ?? '');
+
+        $this->showFormModal = true;
+    }
+
+    public function save(InstitutionService $service, InstitutionContext $context): void
+    {
+        $validated = $this->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'npsn' => [
+                'nullable',
+                'string',
+                'max:20',
+                Rule::unique('institutions', 'npsn')->ignore($this->editingId),
+            ],
+            'education_level' => ['nullable', 'string', 'max:50'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:120'],
+            'address' => ['nullable', 'string', 'max:1000'],
+            'principal_name' => ['nullable', 'string', 'max:120'],
+            'principal_nip' => ['nullable', 'string', 'max:40'],
+            'treasurer_name' => ['nullable', 'string', 'max:120'],
+            'treasurer_nip' => ['nullable', 'string', 'max:40'],
+        ], [
+            'name.required' => 'Nama lembaga wajib diisi.',
+            'npsn.unique' => 'NPSN sudah terdaftar pada lembaga lain.',
+            'email.email' => 'Format email tidak valid.',
+        ]);
+
+        $payload = collect($validated)
+            ->map(fn ($value) => is_string($value) && trim($value) === '' ? null : (is_string($value) ? trim($value) : $value))
+            ->all();
+
+        if ($this->editingId !== null) {
+            $institution = Institution::query()->findOrFail($this->editingId);
+            $service->update($institution, $payload);
+            $message = 'Data lembaga berhasil diperbarui.';
+        } else {
+            $institution = $service->create($payload);
+            $message = 'Lembaga baru berhasil ditambahkan.';
+        }
+
+        $this->activeInstitutionId = $context->id();
+        $this->showFormModal = false;
+        $this->resetForm();
+
+        $this->dispatch('institutions-updated');
+        $this->dispatch('toast', message: $message, type: 'success');
+    }
+
+    public function openSettingModal(int $id): void
+    {
+        $institution = Institution::query()->with('setting')->findOrFail($id);
+        $setting = $institution->setting;
+        $docSettings = $setting?->document_settings ?? [];
+
+        $this->resetValidation();
+        $this->settingInstitutionId = $institution->id;
+        $this->settingInstitutionName = $institution->name;
+        $this->paper_size = $setting?->paper_size ?? 'A4';
+        $this->paper_orientation = $setting?->paper_orientation ?? 'portrait';
+        $this->city = (string) ($docSettings['city'] ?? '');
+        $this->show_nip = (bool) ($docSettings['show_nip'] ?? true);
+        $this->show_stamp = (bool) ($docSettings['show_stamp'] ?? false);
+        $this->footer_text = (string) ($docSettings['footer_text'] ?? '');
+
+        $this->showSettingModal = true;
+    }
+
+    public function saveSettings(InstitutionService $service): void
+    {
+        if ($this->settingInstitutionId === null) {
+            return;
+        }
+
+        $validated = $this->validate([
+            'paper_size' => ['required', Rule::in(['A4', 'F4', 'Letter'])],
+            'paper_orientation' => ['required', Rule::in(['portrait', 'landscape'])],
+            'city' => ['nullable', 'string', 'max:100'],
+            'show_nip' => ['boolean'],
+            'show_stamp' => ['boolean'],
+            'footer_text' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $institution = Institution::query()->findOrFail($this->settingInstitutionId);
+
+        $service->updateSettings($institution, [
+            'paper_size' => $validated['paper_size'],
+            'paper_orientation' => $validated['paper_orientation'],
+            'document_settings' => [
+                'city' => trim((string) ($validated['city'] ?? '')) ?: null,
+                'show_nip' => (bool) $validated['show_nip'],
+                'show_stamp' => (bool) $validated['show_stamp'],
+                'footer_text' => trim((string) ($validated['footer_text'] ?? '')) ?: null,
+            ],
+        ]);
+
+        $this->showSettingModal = false;
+        $this->dispatch('toast', message: 'Pengaturan dokumen lembaga berhasil disimpan.', type: 'success');
+    }
+
+    public function activate(int $id, InstitutionContext $context): void
+    {
+        $institution = $context->setActive($id);
+        $this->activeInstitutionId = $institution->id;
+
+        $this->dispatch('institution-switched', institutionId: $institution->id);
+        $this->dispatch('toast', message: 'Lembaga aktif diubah ke '.$institution->name, type: 'success');
+    }
+
+    public function confirmDelete(int $id): void
+    {
+        $institution = Institution::query()
+            ->withCount(['transactions', 'importBatches'])
+            ->findOrFail($id);
+
+        $this->deletingId = $institution->id;
+        $this->deletingName = $institution->name;
+        $this->deletingProtectedTxCount = (int) $institution->transactions_count;
+        $this->deletingProtectedBatchCount = (int) $institution->import_batches_count;
+        $this->deletingHasProtectedData = $this->deletingProtectedTxCount > 0 || $this->deletingProtectedBatchCount > 0;
+
+        $this->showDeleteModal = true;
+    }
+
+    public function delete(InstitutionService $service, InstitutionContext $context): void
+    {
+        if ($this->deletingId === null) {
+            return;
+        }
+
+        $institution = Institution::query()->findOrFail($this->deletingId);
+
+        try {
+            $service->delete($institution);
+            $this->activeInstitutionId = $context->id();
+            $this->showDeleteModal = false;
+            $this->deletingId = null;
+
+            $this->dispatch('institutions-updated');
+            $this->dispatch('toast', message: 'Lembaga berhasil dihapus.', type: 'success');
+        } catch (DomainException $e) {
+            $this->dispatch('toast', message: $e->getMessage(), type: 'error');
+        }
+    }
+
+    public function resetForm(): void
+    {
+        $this->resetValidation();
+        $this->editingId = null;
+        $this->name = '';
+        $this->npsn = '';
+        $this->education_level = '';
+        $this->phone = '';
+        $this->email = '';
+        $this->address = '';
+        $this->principal_name = '';
+        $this->principal_nip = '';
+        $this->treasurer_name = '';
+        $this->treasurer_nip = '';
+    }
+
+    public function render(): View
+    {
+        $institutions = Institution::query()
+            ->with('setting')
+            ->withCount(['transactions', 'importBatches', 'stores', 'suppliers'])
+            ->when($this->search !== '', function ($query): void {
+                $term = '%'.trim($this->search).'%';
+                $query->where(function ($sub) use ($term): void {
+                    $sub->where('name', 'like', $term)
+                        ->orWhere('npsn', 'like', $term);
+                });
+            })
+            ->when($this->filterLevel !== '', function ($query): void {
+                $query->where('education_level', $this->filterLevel);
+            })
+            ->orderBy('name')
+            ->paginate(10);
+
+        $activeInstitution = $this->activeInstitutionId
+            ? Institution::query()->find($this->activeInstitutionId)
+            : null;
+
+        return view('livewire.institutions.index', [
+            'institutions' => $institutions,
+            'activeInstitution' => $activeInstitution,
+            'educationLevels' => [
+                'PAUD' => 'PAUD / TK',
+                'SD' => 'SD / MI',
+                'SMP' => 'SMP / MTs',
+                'SMA' => 'SMA / MA',
+                'SMK' => 'SMK',
+                'PKBM' => 'PKBM / Kesetaraan',
+            ],
+        ])->layoutData([
+            'title' => 'Lembaga',
+            'subtitle' => 'Kelola daftar sekolah/lembaga, penanggung jawab, dan konfigurasi dokumen per lembaga.',
+            'breadcrumbs' => [
+                ['label' => 'Lembaga'],
+            ],
+            'headerActions' => null,
+        ]);
+    }
+}
