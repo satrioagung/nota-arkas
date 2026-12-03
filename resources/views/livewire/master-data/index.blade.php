@@ -137,6 +137,9 @@
                                 <p class="text-slate-700">HP: {{ $record->hp ?: '-' }}</p>
                                 @if ($record->isToko())
                                     <p class="text-slate-500">NPWP: {{ $record->npwp ?: '-' }}</p>
+                                    @if ($record->notaTemplate)
+                                        <p class="text-[11px] font-medium text-indigo-600">Template: {{ $record->notaTemplate->template_name }}</p>
+                                    @endif
                                 @elseif ($record->rekening_bank)
                                     <p class="text-slate-500">Rek: {{ $record->rekening_bank }}</p>
                                 @endif
@@ -236,6 +239,15 @@
                     ></textarea>
                 </div>
 
+                <x-ui.select
+                    wire:model="nota_template_id"
+                    name="nota_template_id"
+                    label="Template Nota (FR-13)"
+                    placeholder="Default Lembaga (Standar)"
+                    :options="$notaTemplates"
+                    hint="Kosongkan untuk menggunakan template Nota default lembaga."
+                />
+
                 <div>
                     <label for="penyedia-kop" class="mb-1.5 block text-xs font-medium text-slate-700">Kop Nota Toko (Opsional)</label>
                     <textarea
@@ -245,6 +257,30 @@
                         placeholder="Teks header/kop yang tercetak di Nota Pembelian"
                         class="block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
                     ></textarea>
+                </div>
+
+                <div class="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 space-y-2">
+                    <label for="penyedia-stempel-upload" class="block text-xs font-medium text-slate-700">
+                        Stempel Toko PNG Transparan (Opsional)
+                    </label>
+                    <input
+                        id="penyedia-stempel-upload"
+                        type="file"
+                        wire:model="stempel_upload"
+                        accept="image/png,image/jpeg,image/webp"
+                        class="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                    >
+                    @error('stempel_upload')
+                        <p class="text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
+                    @if ($editingId && $existing_stempel_path && !$remove_stempel)
+                        <div class="flex items-center justify-between gap-2 pt-1">
+                            <img src="{{ route('master-data.penyedia.stamp', $editingId) }}?v={{ md5($existing_stempel_path) }}" alt="Stempel Toko" class="h-12 w-auto rounded border border-slate-200 bg-white p-1">
+                            <x-ui.button type="button" variant="ghost" size="xs" icon="trash-2" class="text-rose-600" wire:click="markRemoveStamp">
+                                Hapus Stempel
+                            </x-ui.button>
+                        </div>
+                    @endif
                 </div>
             @else
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">

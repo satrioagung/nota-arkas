@@ -40,18 +40,45 @@ class Format
     }
 
     /**
-     * Konversi nominal angka ke kata-kata bahasa Indonesia (terbilang).
+     * Konversi nominal angka ke kata-kata bahasa Indonesia (terbilang), mendukung desimal.
      */
     public static function terbilang(int|float|string|null $amount, bool $withCurrency = true): string
     {
-        $number = (int) round(is_numeric($amount) ? abs((float) $amount) : 0);
-
-        if ($number === 0) {
+        if ($amount === null || $amount === '' || ! is_numeric($amount)) {
             return $withCurrency ? 'nol rupiah' : 'nol';
         }
 
-        $words = trim(self::convertTerbilang($number));
-        $normalized = preg_replace('/\s+/', ' ', $words) ?? $words;
+        $numeric = (float) $amount;
+        $isNegative = $numeric < 0;
+        $absValue = abs($numeric);
+
+        $formatted = number_format($absValue, 2, '.', '');
+        [$integerPartStr, $decimalPartStr] = explode('.', $formatted);
+        $integerPart = (int) $integerPartStr;
+        $decimalTrimmed = rtrim($decimalPartStr, '0');
+
+        $integerWords = $integerPart === 0
+            ? 'nol'
+            : trim(self::convertTerbilang($integerPart));
+
+        $result = $integerWords;
+
+        if ($decimalTrimmed !== '') {
+            $digitNames = ['nol', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan'];
+            $decimalWords = [];
+
+            foreach (str_split($decimalTrimmed) as $digit) {
+                $decimalWords[] = $digitNames[(int) $digit];
+            }
+
+            $result .= ' koma '.implode(' ', $decimalWords);
+        }
+
+        if ($isNegative) {
+            $result = 'minus '.$result;
+        }
+
+        $normalized = preg_replace('/\s+/', ' ', trim($result)) ?? trim($result);
 
         return $withCurrency ? $normalized.' rupiah' : $normalized;
     }

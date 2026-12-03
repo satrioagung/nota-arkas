@@ -2,8 +2,10 @@
 
 namespace App\Livewire\MasterData;
 
+use App\Models\DocumentTemplate;
 use App\Models\Penyedia;
 use App\Models\Transaction;
+use App\Services\InstitutionAssetService;
 use App\Services\InstitutionContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\Rule;
@@ -11,12 +13,14 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 #[Layout('components.layouts.app')]
 #[Title('Master Data')]
 class Index extends Component
 {
+    use WithFileUploads;
     use WithPagination;
 
     public ?int $activeInstitutionId = null;
@@ -49,6 +53,14 @@ class Index extends Component
     public string $rekening_bank = '';
 
     public string $kop = '';
+
+    public mixed $stempel_upload = null;
+
+    public ?string $existing_stempel_path = null;
+
+    public bool $remove_stempel = false;
+
+    public string $nota_template_id = '';
 
     // Delete Confirmation Modal
     public bool $showDeleteModal = false;
@@ -128,11 +140,21 @@ class Index extends Component
         $this->npwp = (string) ($record->npwp ?? '');
         $this->rekening_bank = (string) ($record->rekening_bank ?? '');
         $this->kop = (string) ($record->kop ?? '');
+        $this->stempel_upload = null;
+        $this->existing_stempel_path = $record->stempel;
+        $this->remove_stempel = false;
+        $this->nota_template_id = $record->nota_template_id ? (string) $record->nota_template_id : '';
 
         $this->showFormModal = true;
     }
 
-    public function save(): void
+    public function markRemoveStamp(): void
+    {
+        $this->remove_stempel = true;
+        $this->stempel_upload = null;
+    }
+
+    public function save(InstitutionAssetService $assetService): void
     {
         if ($this->activeInstitutionId === null) {
             return;
@@ -149,17 +171,31 @@ class Index extends Component
             'npwp' => ['nullable', 'string', 'max:30'],
             'rekening_bank' => ['nullable', 'string', 'max:100'],
             'kop' => ['nullable', 'string', 'max:2000'],
+            'nota_template_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('document_templates', 'id')
+                    ->where('institution_id', $this->activeInstitutionId)
+                    ->where('document_type', DocumentTemplate::TYPE_NOTA),
+            ],
+            'stempel_upload' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ], [
             'nama.required' => 'Nama penyedia wajib diisi.',
         ]);
+
+        unset($validated['stempel_upload']);
 
         $payload = collect($validated)
             ->map(fn ($v) => is_string($v) && trim($v) === '' ? null : (is_string($v) ? trim($v) : $v))
             ->all();
 
+        $payload['nota_template_id'] = ! empty($payload['nota_template_id']) ? (int) $payload['nota_template_id'] : null;
+
         if ($payload['tipe'] === Penyedia::TIPE_PERORANGAN) {
             $payload['owner'] = null;
             $payload['kop'] = null;
+            $payload['stempel'] = null;
+            $payload['nota_template_id'] = null;
         } else {
             $payload['nip_nuptk'] = null;
             $payload['rekening_bank'] = null;
@@ -172,11 +208,26 @@ class Index extends Component
             $penyedia->update($payload);
             $msg = 'Data penyedia berhasil diperbarui.';
         } else {
-            Penyedia::query()->create([
+            $penyedia = Penyedia::query()->create([
                 ...$payload,
                 'institution_id' => $this->activeInstitutionId,
             ]);
             $msg = 'Penyedia baru berhasil ditambahkan.';
+        }
+
+        if ($payload['tipe'] === Penyedia::TIPE_TOKO) {
+            if ($this->remove_stempel && $penyedia->stempel) {
+                $assetService->deleteLocalFile($penyedia->stempel);
+                $penyedia->update(['stempel' => null]);
+            } elseif ($this->stempel_upload !== null) {
+                if ($penyedia->stempel) {
+                    $assetService->deleteLocalFile($penyedia->stempel);
+                }
+                $stampPath = $assetService->storePenyediaStamp($penyedia, $this->stempel_upload);
+                $penyedia->update(['stempel' => $stampPath]);
+            }
+        } elseif ($this->existing_stempel_path) {
+            $assetService->deleteLocalFile($this->existing_stempel_path);
         }
 
         $this->showFormModal = false;
@@ -271,6 +322,10 @@ class Index extends Component
         $this->npwp = '';
         $this->rekening_bank = '';
         $this->kop = '';
+        $this->stempel_upload = null;
+        $this->existing_stempel_path = null;
+        $this->remove_stempel = false;
+        $this->nota_template_id = '';
     }
 
     public function render(): View
@@ -278,6 +333,7 @@ class Index extends Component
         $records = $this->activeInstitutionId === null
             ? Penyedia::query()->whereRaw('1 = 0')->paginate(10)
             : Penyedia::query()
+                ->with('notaTemplate')
                 ->where('institution_id', $this->activeInstitutionId)
                 ->withCount('transactions')
                 ->when($this->filterTipe !== '', fn ($q) => $q->where('tipe', $this->filterTipe))
@@ -306,9 +362,21 @@ class Index extends Component
                 ->get();
         }
 
+        $notaTemplates = $this->activeInstitutionId === null
+            ? []
+            : DocumentTemplate::query()
+                ->where('institution_id', $this->activeInstitutionId)
+                ->where('document_type', DocumentTemplate::TYPE_NOTA)
+                ->orderByDesc('is_default')
+                ->orderBy('template_name')
+                ->get()
+                ->mapWithKeys(fn (DocumentTemplate $tpl) => [(string) $tpl->id => $tpl->template_name])
+                ->all();
+
         return view('livewire.master-data.index', [
             'records' => $records,
             'relatedTransactions' => $relatedTransactions,
+            'notaTemplates' => $notaTemplates,
         ])->layoutData([
             'title' => 'Master Data Penyedia',
             'subtitle' => 'Pengelolaan terpadu Master Penyedia (Toko & Perorangan penerima honor) per lembaga.',

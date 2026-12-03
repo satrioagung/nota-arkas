@@ -15,7 +15,11 @@ class DocumentGeneration extends Model
     protected $fillable = [
         'transaction_id',
         'document_type',
+        'package_variant',
+        'doc_number',
+        'nota_style',
         'file_path',
+        'metadata',
         'generated_at',
         'created_at',
     ];
@@ -23,6 +27,7 @@ class DocumentGeneration extends Model
     protected function casts(): array
     {
         return [
+            'metadata' => 'array',
             'generated_at' => 'datetime',
             'created_at' => 'datetime',
         ];

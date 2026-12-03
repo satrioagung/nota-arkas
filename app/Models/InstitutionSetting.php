@@ -14,8 +14,10 @@ class InstitutionSetting extends Model
     protected $fillable = [
         'institution_id',
         'letterhead_path',
+        'logo_path',
         'stamp_path',
         'signature_path',
+        'treasurer_signature_path',
         'paper_size',
         'paper_orientation',
         'document_settings',
