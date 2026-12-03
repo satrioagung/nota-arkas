@@ -11,6 +11,7 @@ use App\Models\DocumentTemplate;
 use App\Models\Penyedia;
 use App\Models\Transaction;
 use App\Models\TransactionDocumentAttachment;
+use App\Models\User;
 use App\Services\DocxTemplateService;
 use App\Services\InstitutionService;
 use App\Services\TransactionBatchDocumentService;
@@ -26,6 +27,12 @@ use ZipArchive;
 class DocumentWorkflowRevisionTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->actingAs(User::factory()->create());
+    }
 
     public function test_fr9_and_fr10_documents_page_is_template_manager_plus_read_only_history(): void
     {

@@ -8,9 +8,12 @@
                     <select
                         id="dashboard-institution"
                         wire:model.live="selectedInstitutionId"
-                        class="block h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 focus:border-indigo-500 focus:ring-indigo-500"
+                        @disabled($isInstitutionLocked)
+                        class="block h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-slate-50 disabled:text-slate-600"
                     >
-                        <option value="">-- Pilih Lembaga --</option>
+                        @unless ($isInstitutionLocked)
+                            <option value="">-- Pilih Lembaga --</option>
+                        @endunless
                         @foreach ($institutions as $inst)
                             <option value="{{ $inst->id }}">
                                 {{ $inst->name }}{{ $inst->npsn ? ' ('.$inst->npsn.')' : '' }}

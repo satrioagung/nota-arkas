@@ -1,4 +1,17 @@
 <div class="relative" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape.window="open = false">
+    @if ($isInstitutionLocked)
+        <div
+            class="inline-flex h-9 max-w-[240px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-left text-xs font-medium text-slate-700"
+            title="{{ $activeInstitution?->name ?? 'Lembaga Aktif' }}"
+        >
+            <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-indigo-50 text-indigo-600">
+                <x-ui.icon name="building-2" class="h-3.5 w-3.5" />
+            </span>
+            <span class="truncate">
+                {{ $activeInstitution ? $activeInstitution->name : 'Belum ada lembaga' }}
+            </span>
+        </div>
+    @else
     <button
         type="button"
         x-on:click="open = ! open"
@@ -78,4 +91,5 @@
             </a>
         </div>
     </div>
+    @endif
 </div>

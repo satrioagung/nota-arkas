@@ -6,6 +6,7 @@ use App\Livewire\Arkas\ImportIndex;
 use App\Models\ImportBatch;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
+use App\Models\User;
 use App\Services\Arkas\ArkasDatabaseDecryptor;
 use App\Services\Arkas\ArkasDatabaseValidator;
 use App\Services\Arkas\ArkasImportService;
@@ -30,6 +31,7 @@ class ArkasImportTest extends TestCase
     {
         parent::setUp();
         $this->realArkasPath = base_path('sd-arkas.db');
+        $this->actingAs(User::factory()->create());
     }
 
     public function test_reads_real_arkas_school_identity_and_fiscal_years_without_modifying_source(): void

@@ -833,6 +833,89 @@ class ArkasSourceReader
         return (bool) $stmt->fetchColumn();
     }
 
+    /**
+     * Ekstrak akun pengguna sekolah aktif dari tabel pengguna (& instansi_pengguna) pada database ARKAS.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function readSchoolUsers(string $path): array
+    {
+        return $this->decryptor->withReadableDatabase($path, function (string $readablePath): array {
+            $this->validator->validatePlainSqlite($readablePath);
+            $pdo = $this->validator->openReadOnlyConnection($readablePath);
+
+            if (! $this->tableExists($pdo, 'pengguna')) {
+                throw new \InvalidArgumentException('Database ARKAS tidak memiliki tabel akun pengguna (pengguna).');
+            }
+
+            $school = $this->readSchool($pdo);
+            $sekolahId = $school['sekolah_id'] ?? null;
+            $hasInstansiPengguna = $this->tableExists($pdo, 'instansi_pengguna');
+
+            $rows = [];
+
+            if ($hasInstansiPengguna && $sekolahId !== null) {
+                $stmt = $pdo->prepare('
+                    SELECT p.pengguna_id, p.nama, p.email, p.password, p.nip, p.telepon, ip.jabatan_id
+                    FROM pengguna p
+                    INNER JOIN instansi_pengguna ip ON ip.pengguna_id = p.pengguna_id
+                    WHERE p.soft_delete = 0
+                      AND ip.soft_delete = 0
+                      AND ip.instansi_id = :sekolah_id
+                    ORDER BY p.create_date ASC
+                ');
+                $stmt->execute([':sekolah_id' => $sekolahId]);
+                $rows = $stmt->fetchAll() ?: [];
+            }
+
+            if ($rows === []) {
+                $stmt = $pdo->query("
+                    SELECT pengguna_id, nama, email, password, nip, telepon, NULL AS jabatan_id
+                    FROM pengguna
+                    WHERE soft_delete = 0
+                      AND LOWER(TRIM(email)) != 'admin@dikpora.gk'
+                    ORDER BY create_date ASC
+                ");
+                $rows = $stmt ? ($stmt->fetchAll() ?: []) : [];
+            }
+
+            if ($rows === []) {
+                $stmt = $pdo->query('
+                    SELECT pengguna_id, nama, email, password, nip, telepon, NULL AS jabatan_id
+                    FROM pengguna
+                    WHERE soft_delete = 0
+                    ORDER BY create_date ASC
+                ');
+                $rows = $stmt ? ($stmt->fetchAll() ?: []) : [];
+            }
+
+            $users = [];
+            $seenEmails = [];
+
+            foreach ($rows as $row) {
+                $email = mb_strtolower((string) ($this->nullableTrim($row['email'] ?? null) ?? ''));
+                $password = trim((string) ($row['password'] ?? ''));
+
+                if ($email === '' || $password === '' || isset($seenEmails[$email])) {
+                    continue;
+                }
+
+                $seenEmails[$email] = true;
+                $users[] = [
+                    'pengguna_id' => $this->nullableTrim($row['pengguna_id'] ?? null),
+                    'nama' => $this->nullableTrim($row['nama'] ?? null) ?? $email,
+                    'email' => $email,
+                    'password' => $password,
+                    'nip' => $this->nullableTrim($row['nip'] ?? null),
+                    'telepon' => $this->nullableTrim($row['telepon'] ?? null),
+                    'jabatan_id' => isset($row['jabatan_id']) ? (int) $row['jabatan_id'] : null,
+                ];
+            }
+
+            return $users;
+        });
+    }
+
     private function columnExists(PDO $pdo, string $table, string $column): bool
     {
         if (! preg_match('/^[A-Za-z0-9_]+$/', $table)) {

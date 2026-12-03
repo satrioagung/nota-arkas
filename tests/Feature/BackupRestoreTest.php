@@ -9,6 +9,7 @@ use App\Models\Institution;
 use App\Models\Penyedia;
 use App\Models\Transaction;
 use App\Models\TransactionAttachment;
+use App\Models\User;
 use App\Services\BackupService;
 use App\Services\InstitutionService;
 use App\Services\TransactionStatusService;
@@ -310,6 +311,7 @@ class BackupRestoreTest extends TestCase
     public function test_livewire_backup_ui_download_preview_restore_and_security(): void
     {
         $this->seedSampleDataWithAllAssets();
+        $this->actingAs(User::factory()->create());
 
         $component = Livewire::test(BackupIndex::class)
             ->call('createBackup')

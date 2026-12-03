@@ -31,11 +31,13 @@
             </div>
         </div>
 
-        <div class="shrink-0">
-            <x-ui.button variant="primary" icon="plus" wire:click="openCreateModal">
-                Tambah Lembaga
-            </x-ui.button>
-        </div>
+        @if ($canManageMultipleInstitutions)
+            <div class="shrink-0">
+                <x-ui.button variant="primary" icon="plus" wire:click="openCreateModal">
+                    Tambah Lembaga
+                </x-ui.button>
+            </div>
+        @endif
     </div>
 
     {{-- Filter & Data Table --}}
@@ -43,26 +45,34 @@
         <x-slot:header>
             <div class="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h2 class="text-sm font-semibold text-slate-900">Daftar Lembaga</h2>
-                    <p class="mt-0.5 text-xs text-slate-500">Setiap lembaga memiliki data transaksi, master toko, dan pengaturan dokumen terpisah.</p>
+                    <h2 class="text-sm font-semibold text-slate-900">
+                        {{ $canManageMultipleInstitutions ? 'Daftar Lembaga' : 'Profil Lembaga Anda' }}
+                    </h2>
+                    <p class="mt-0.5 text-xs text-slate-500">
+                        {{ $canManageMultipleInstitutions
+                            ? 'Setiap lembaga memiliki data transaksi, master toko, dan pengaturan dokumen terpisah.'
+                            : 'Akun Anda terhubung eksklusif ke lembaga berikut. Data lembaga lain tidak ditampilkan.' }}
+                    </p>
                 </div>
 
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <div class="w-full sm:w-56">
-                        <x-ui.input
-                            wire:model.live.debounce.300ms="search"
-                            placeholder="Cari nama atau NPSN..."
-                            icon="search"
-                        />
+                @if ($canManageMultipleInstitutions)
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <div class="w-full sm:w-56">
+                            <x-ui.input
+                                wire:model.live.debounce.300ms="search"
+                                placeholder="Cari nama atau NPSN..."
+                                icon="search"
+                            />
+                        </div>
+                        <div class="w-full sm:w-44">
+                            <x-ui.select
+                                wire:model.live="filterLevel"
+                                placeholder="Semua Jenjang"
+                                :options="$educationLevels"
+                            />
+                        </div>
                     </div>
-                    <div class="w-full sm:w-44">
-                        <x-ui.select
-                            wire:model.live="filterLevel"
-                            placeholder="Semua Jenjang"
-                            :options="$educationLevels"
-                        />
-                    </div>
-                </div>
+                @endif
             </div>
         </x-slot:header>
 
@@ -161,16 +171,18 @@
 
                         <x-ui.table.td align="right">
                             <div class="inline-flex items-center justify-end gap-1.5">
-                                @unless ($isActive)
-                                    <x-ui.button
-                                        variant="secondary"
-                                        size="xs"
-                                        icon="check-circle"
-                                        wire:click="activate({{ $institution->id }})"
-                                    >
-                                        Aktifkan
-                                    </x-ui.button>
-                                @endunless
+                                @if ($canManageMultipleInstitutions)
+                                    @unless ($isActive)
+                                        <x-ui.button
+                                            variant="secondary"
+                                            size="xs"
+                                            icon="check-circle"
+                                            wire:click="activate({{ $institution->id }})"
+                                        >
+                                            Aktifkan
+                                        </x-ui.button>
+                                    @endunless
+                                @endif
 
                                 <x-ui.button
                                     variant="ghost"
@@ -191,15 +203,17 @@
                                     Edit
                                 </x-ui.button>
 
-                                <x-ui.button
-                                    variant="ghost"
-                                    size="xs"
-                                    icon="trash-2"
-                                    class="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                                    wire:click="confirmDelete({{ $institution->id }})"
-                                >
-                                    Hapus
-                                </x-ui.button>
+                                @if ($canManageMultipleInstitutions)
+                                    <x-ui.button
+                                        variant="ghost"
+                                        size="xs"
+                                        icon="trash-2"
+                                        class="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                        wire:click="confirmDelete({{ $institution->id }})"
+                                    >
+                                        Hapus
+                                    </x-ui.button>
+                                @endif
                             </div>
                         </x-ui.table.td>
                     </x-ui.table.row>
@@ -217,7 +231,7 @@
     {{-- Modal Tambah / Edit Lembaga --}}
     <x-ui.modal
         wire:model="showFormModal"
-        :title="$editingId ? 'Edit Data Lembaga' : 'Tambah Lembaga Baru'"
+        :title="($editingId || ! $canManageMultipleInstitutions) ? 'Edit Data Lembaga' : 'Tambah Lembaga Baru'"
         subtitle="Lengkapi identitas sekolah/lembaga serta nama Kepala Sekolah dan Bendahara untuk tanda tangan dokumen."
         maxWidth="2xl"
     >
