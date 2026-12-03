@@ -283,8 +283,9 @@
                 {{-- Preview Metrics --}}
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                     <x-ui.stat-card
-                        label="Transaksi Ditemukan"
+                        label="Transaksi (No. Bukti)"
                         :value="number_format($preview['total_transactions'], 0, ',', '.')"
+                        :description="number_format($preview['total_items'] ?? $preview['total_transactions'], 0, ',', '.').' rincian item'"
                         icon="receipt-text"
                         tone="indigo"
                     />

@@ -34,14 +34,9 @@ class Institution extends Model
         return $this->hasMany(ImportBatch::class);
     }
 
-    public function suppliers(): HasMany
+    public function penyedia(): HasMany
     {
-        return $this->hasMany(Supplier::class);
-    }
-
-    public function stores(): HasMany
-    {
-        return $this->hasMany(Store::class);
+        return $this->hasMany(Penyedia::class);
     }
 
     public function transactions(): HasMany

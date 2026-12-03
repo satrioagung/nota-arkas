@@ -298,7 +298,7 @@ class Index extends Component
     {
         $institutions = Institution::query()
             ->with('setting')
-            ->withCount(['transactions', 'importBatches', 'stores', 'suppliers'])
+            ->withCount(['transactions', 'importBatches', 'penyedia'])
             ->when($this->search !== '', function ($query): void {
                 $term = '%'.trim($this->search).'%';
                 $query->where(function ($sub) use ($term): void {

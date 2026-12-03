@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Livewire\Arkas\ImportIndex;
 use App\Models\ImportBatch;
 use App\Models\Transaction;
+use App\Models\TransactionItem;
 use App\Services\Arkas\ArkasDatabaseDecryptor;
 use App\Services\Arkas\ArkasDatabaseValidator;
 use App\Services\Arkas\ArkasImportService;
@@ -59,10 +60,11 @@ class ArkasImportTest extends TestCase
     {
         $reader = app(ArkasSourceReader::class);
 
-        // Tahun 2026: 92 transaksi belanja (BPU), Rp 28.200.000, tanpa duplikasi JOIN
+        // Tahun 2026: 92 baris belanja (BPU) dikelompokkan menjadi 32 header per no_bukti/nota, Rp 28.200.000
         $preview2026 = $reader->buildPreview($this->realArkasPath, 2026);
-        $this->assertSame(92, $preview2026['total_transactions']);
-        $this->assertSame(92, $preview2026['with_nota_count']);
+        $this->assertSame(32, $preview2026['total_transactions']);
+        $this->assertSame(92, $preview2026['total_items']);
+        $this->assertSame(32, $preview2026['with_nota_count']);
         $this->assertSame(0, $preview2026['without_nota_count']);
         $this->assertEquals(28200000.0, $preview2026['total_amount']);
         $this->assertSame(0, $preview2026['unmapped_count']);
@@ -90,42 +92,51 @@ class ArkasImportTest extends TestCase
         $batch1 = $importService->import($this->realArkasPath, 'sd-arkas.db', $institution, 2026);
 
         $this->assertSame('completed', $batch1->status);
-        $this->assertSame(92, $batch1->total_records);
-        $this->assertSame(92, $batch1->imported_records);
+        $this->assertSame(32, $batch1->total_records);
+        $this->assertSame(32, $batch1->imported_records);
         $this->assertSame(0, $batch1->skipped_records);
-        $this->assertSame(92, Transaction::query()->forInstitution($institution)->count());
+        $this->assertSame(32, Transaction::query()->forInstitution($institution)->count());
+        $this->assertSame(92, TransactionItem::query()->whereHas('transaction', fn ($q) => $q->forInstitution($institution))->count());
         $this->assertEquals(28200000.0, (float) Transaction::query()->forInstitution($institution)->sum('amount'));
 
-        // Cek item, toko, dan snapshot tersimpan
-        $sampleTx = Transaction::query()->forInstitution($institution)->with(['items', 'store'])->firstOrFail();
-        $this->assertNotEmpty($sampleTx->source_transaction_id);
-        $this->assertNotEmpty($sampleTx->source_note_id);
-        $this->assertIsArray($sampleTx->source_snapshot);
-        $this->assertSame('ARKAS', $sampleTx->source_snapshot['source_system']);
-        $this->assertCount(1, $sampleTx->items);
-        $this->assertNotNull($sampleTx->store);
+        // Cek BPU02 memiliki 8 item terkelompok dalam 1 header transaksi
+        $bpu02 = Transaction::query()
+            ->forInstitution($institution)
+            ->where('receipt_number', 'BPU02')
+            ->with(['items', 'penyedia'])
+            ->firstOrFail();
+        $this->assertSame(2026, $bpu02->academic_year);
+        $this->assertSame('BPU02', $bpu02->no_nota);
+        $this->assertCount(8, $bpu02->items);
+        $this->assertEquals(1141200.0, (float) $bpu02->amount);
+        $this->assertStringContainsString('+ 7 item lainnya', $bpu02->description);
+        $this->assertNotEmpty($bpu02->source_transaction_id);
+        $this->assertNotEmpty($bpu02->source_note_id);
+        $this->assertIsArray($bpu02->source_snapshot);
+        $this->assertSame('ARKAS', $bpu02->source_snapshot['source_system']);
+        $this->assertNotNull($bpu02->penyedia);
 
         // Edit manual pada salah satu transaksi
-        $sampleTx->update([
+        $bpu02->update([
             'description' => 'Uraian Sudah Diedit Manual',
             'manual_data' => ['catatan_manual' => 'Jangan ditimpa saat sinkronisasi'],
         ]);
 
-        // Preview sebelum re-import mendeteksi seluruh 92 sebagai duplikat
+        // Preview sebelum re-import mendeteksi seluruh 32 header sebagai duplikat
         $reader = app(ArkasSourceReader::class);
         $reimportPreview = $reader->buildPreview($this->realArkasPath, 2026, $institution->id);
-        $this->assertSame(92, $reimportPreview['duplicate_count']);
+        $this->assertSame(32, $reimportPreview['duplicate_count']);
         $this->assertSame(0, $reimportPreview['new_count']);
 
         // Import ulang tahun 2026: semua dilewati dan edit manual tetap terjaga
         $batch2 = $importService->import($this->realArkasPath, 'sd-arkas.db', $institution, 2026);
         $this->assertSame(0, $batch2->imported_records);
-        $this->assertSame(92, $batch2->skipped_records);
-        $this->assertSame(92, Transaction::query()->forInstitution($institution)->count());
+        $this->assertSame(32, $batch2->skipped_records);
+        $this->assertSame(32, Transaction::query()->forInstitution($institution)->count());
 
-        $sampleTx->refresh();
-        $this->assertSame('Uraian Sudah Diedit Manual', $sampleTx->description);
-        $this->assertSame('Jangan ditimpa saat sinkronisasi', $sampleTx->manual_data['catatan_manual']);
+        $bpu02->refresh();
+        $this->assertSame('Uraian Sudah Diedit Manual', $bpu02->description);
+        $this->assertSame('Jangan ditimpa saat sinkronisasi', $bpu02->manual_data['catatan_manual']);
         $this->assertSame(2, ImportBatch::query()->where('institution_id', $institution->id)->count());
     }
 
@@ -149,19 +160,21 @@ class ArkasImportTest extends TestCase
 
             $reader = app(ArkasSourceReader::class);
             $preview = $reader->buildPreview($tempDb, 2026);
-            $this->assertSame(93, $preview['total_transactions']);
-            $this->assertSame(92, $preview['with_nota_count']);
+            $this->assertSame(33, $preview['total_transactions']);
+            $this->assertSame(93, $preview['total_items']);
+            $this->assertSame(32, $preview['with_nota_count']);
             $this->assertSame(1, $preview['without_nota_count']);
 
             $institution = app(InstitutionService::class)->create(['name' => 'SD Uji Tanpa Nota']);
             $batch = app(ArkasImportService::class)->import($tempDb, 'temp-arkas.sqlite', $institution, 2026);
 
-            $this->assertSame(93, $batch->imported_records);
+            $this->assertSame(33, $batch->imported_records);
             $noNotaTx = Transaction::query()
                 ->forInstitution($institution)
-                ->where('source_transaction_id', 'TX-NO-NOTA-001')
+                ->whereHas('items', fn ($q) => $q->where('source_item_id', 'TX-NO-NOTA-001'))
                 ->firstOrFail();
 
+            $this->assertSame('BPU:2026:BPU99', $noNotaTx->source_transaction_id);
             $this->assertNull($noNotaTx->source_note_id);
             $this->assertSame('no_nota', $noNotaTx->status);
             $this->assertEquals(450000.0, (float) $noNotaTx->amount);
@@ -272,14 +285,16 @@ class ArkasImportTest extends TestCase
             ->call('prepareStagedUpload', $token, 'sd-arkas.db')
             ->assertSet('preview.school.nama', 'SD BINTANG SEMBILAN')
             ->assertSet('preview.school.npsn', '69985441')
-            ->assertSet('preview.total_transactions', 92)
+            ->assertSet('preview.total_transactions', 32)
+            ->assertSet('preview.total_items', 92)
             ->call('confirmImport')
-            ->assertSet('lastImportSummary.imported_records', 92)
+            ->assertSet('lastImportSummary.imported_records', 32)
             ->assertSet('preview', null);
 
         $this->assertFileDoesNotExist($stagedFile);
         $this->assertDatabaseHas('institutions', ['npsn' => '69985441', 'name' => 'SD BINTANG SEMBILAN']);
-        $this->assertSame(92, Transaction::query()->count());
+        $this->assertSame(32, Transaction::query()->count());
+        $this->assertSame(92, TransactionItem::query()->count());
     }
 
     public function test_conditionally_decrypts_sqlcipher_legacy4_arkas_database_and_skips_plain_sqlite(): void
@@ -345,8 +360,13 @@ class ArkasImportTest extends TestCase
 
             $this->assertDatabaseHas('institutions', ['npsn' => '10809988', 'name' => 'SD NEGERI ENKRIPSI']);
             $this->assertDatabaseHas('transactions', [
-                'source_transaction_id' => 'CIPHER-TX-1',
+                'source_transaction_id' => 'NOTA-1',
+                'receipt_number' => 'BPU01',
                 'description' => 'Pembelian Kertas HVS',
+            ]);
+            $this->assertDatabaseHas('transaction_items', [
+                'source_item_id' => 'CIPHER-TX-1',
+                'item_name' => 'Pembelian Kertas HVS',
             ]);
             $this->assertFileDoesNotExist($importService->tempDirectory().DIRECTORY_SEPARATOR.$token.'.sqlite');
         } finally {
@@ -424,6 +444,7 @@ class ArkasImportTest extends TestCase
                 sekolah_id TEXT,
                 id_anggaran TEXT,
                 id_ref_kode TEXT,
+                id_barang TEXT,
                 kode_rekening TEXT,
                 uraian TEXT,
                 satuan TEXT,
@@ -491,7 +512,7 @@ class ArkasImportTest extends TestCase
             INSERT INTO ref_sumber_dana VALUES (1, '4.3.1.01.', 'BOS Reguler');
             INSERT INTO ref_rekening VALUES ('5.1.02.01.01.0024', 'Belanja Alat Tulis Kantor', 2026);
             INSERT INTO anggaran VALUES ('ANG-1', 1, 'SEK-1', 2026, 0);
-            INSERT INTO rapbs VALUES ('RAP-1', 'SEK-1', 'ANG-1', 'KODE-1', '5.1.02.01.01.0024', 'Kertas HVS', 'Rim', 50000, 350000, 0);
+            INSERT INTO rapbs VALUES ('RAP-1', 'SEK-1', 'ANG-1', 'KODE-1', 'BRG-1', '5.1.02.01.01.0024', 'Kertas HVS', 'Rim', 50000, 350000, 0);
             INSERT INTO rapbs_periode VALUES ('RP-1', 'RAP-1', 1, 7, 'Rim', 50000, 350000, 0);
             INSERT INTO kas_umum_nota (id_kas_nota, no_bukti, tanggal_nota, no_nota, nama_toko, alamat_toko, total, soft_delete)
                 VALUES ('NOTA-1', 'BPU01', '2026-03-10', 'N-01', 'Toko ATK Jaya', 'Pasar Sentral', 350000, 0);

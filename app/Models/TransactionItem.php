@@ -12,11 +12,14 @@ class TransactionItem extends Model
 
     protected $fillable = [
         'transaction_id',
+        'source_item_id',
+        'id_barang',
         'item_name',
         'quantity',
         'unit',
         'unit_price',
         'subtotal',
+        'sort_order',
     ];
 
     protected function casts(): array
@@ -25,6 +28,7 @@ class TransactionItem extends Model
             'quantity' => 'decimal:3',
             'unit_price' => 'decimal:2',
             'subtotal' => 'decimal:2',
+            'sort_order' => 'integer',
         ];
     }
 

@@ -3,6 +3,7 @@
 namespace App\Services\Arkas;
 
 use App\Models\Transaction;
+use App\Models\TransactionItem;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Schema as DbSchema;
 use PDO;
@@ -97,7 +98,7 @@ class ArkasSourceReader
         $school = $this->readSchool($pdo);
         $bentukPendidikanId = isset($school['bentuk_pendidikan_id']) ? (int) $school['bentuk_pendidikan_id'] : null;
 
-        $refKodeMap = $this->loadRefKodeMap($pdo);
+        $refKodeMap = $this->loadRefKodeMap($pdo, $academicYear, $bentukPendidikanId);
         $notaPajakMap = $this->loadNotaPajakMap($pdo);
         $taxRowsByNota = $this->loadTaxRowsByNota($pdo);
 
@@ -109,6 +110,10 @@ class ArkasSourceReader
             $yearFilterSql = ' AND a.tahun_anggaran = ?';
             $params[] = $academicYear;
         }
+
+        $rapbsIdBarangSelect = $this->columnExists($pdo, 'rapbs', 'id_barang')
+            ? 'r.id_barang AS rapbs_id_barang'
+            : 'NULL AS rapbs_id_barang';
 
         $sql = <<<SQL
             SELECT
@@ -163,6 +168,7 @@ class ArkasSourceReader
                 rp.harga_satuan AS rp_harga_satuan,
                 rp.jumlah AS rp_jumlah,
                 r.id_ref_kode AS rapbs_id_ref_kode,
+                {$rapbsIdBarangSelect},
                 r.uraian AS rapbs_uraian,
                 r.satuan AS rapbs_satuan,
                 r.harga_satuan AS rapbs_harga_satuan,
@@ -325,6 +331,7 @@ class ArkasSourceReader
                     'id_rapbs_periode' => $row['id_rapbs_periode'],
                     'id_periode' => $row['rapbs_periode_id'] !== null ? (int) $row['rapbs_periode_id'] : null,
                     'id_ref_kode' => $refKodeId,
+                    'id_barang' => $this->nullableTrim($row['rapbs_id_barang'] ?? null),
                     'uraian_kegiatan' => $kegiatanLabel,
                     'uraian' => $row['rapbs_uraian'],
                     'satuan' => $unit,
@@ -373,6 +380,8 @@ class ArkasSourceReader
                     'is_badan_usaha' => (bool) $row['is_badan_usaha'],
                 ] : null,
                 'item' => [
+                    'source_item_id' => $sourceTxId,
+                    'id_barang' => $this->nullableTrim($row['rapbs_id_barang'] ?? null),
                     'item_name' => $description,
                     'quantity' => $quantity,
                     'unit' => $unit,
@@ -390,7 +399,93 @@ class ArkasSourceReader
     }
 
     /**
-     * Buat ringkasan preview import untuk UI dan konfirmasi.
+     * Kelompokkan item transaksi ARKAS per (tahun_anggaran, no_bukti / nota) menjadi header transaksi.
+     *
+     * @param  list<array<string, mixed>>  $mappableRows
+     * @return list<array<string, mixed>>
+     */
+    public function groupIntoHeaders(array $mappableRows): array
+    {
+        $grouped = [];
+
+        foreach ($mappableRows as $row) {
+            $year = $row['academic_year'];
+            $notaId = $row['source_note_id'];
+            $receipt = $this->nullableTrim($row['receipt_number'] ?? null);
+
+            if ($notaId !== null) {
+                $groupKey = "{$year}|NOTA:{$notaId}";
+            } elseif ($receipt !== null) {
+                $groupKey = "{$year}|BPU:{$receipt}";
+            } else {
+                $groupKey = "{$year}|TX:{$row['source_transaction_id']}";
+            }
+
+            $grouped[$groupKey][] = $row;
+        }
+
+        $headers = [];
+
+        foreach ($grouped as $rows) {
+            $first = $rows[0];
+            $notaId = $first['source_note_id'];
+            $receipt = $this->nullableTrim($first['receipt_number'] ?? null);
+            $year = $first['academic_year'];
+
+            $headerSourceTxId = $notaId
+                ?: ($receipt !== null ? "BPU:{$year}:{$receipt}" : $first['source_transaction_id']);
+
+            $items = [];
+            $kasUmumIds = [];
+            $itemSnapshots = [];
+            $totalAmount = 0.0;
+
+            foreach ($rows as $idx => $r) {
+                $item = $r['item'];
+                $item['sort_order'] = $idx + 1;
+                $items[] = $item;
+                $kasUmumIds[] = $r['source_transaction_id'];
+                $itemSnapshots[] = $r['source_snapshot']['kas_umum'] ?? [];
+                $totalAmount += (float) $r['amount'];
+            }
+
+            $itemCount = count($items);
+            $summaryDescription = $itemCount > 1
+                ? $items[0]['item_name'].' + '.($itemCount - 1).' item lainnya'
+                : $items[0]['item_name'];
+
+            $notaSnap = $first['source_snapshot']['nota'] ?? null;
+            $noNota = $this->nullableTrim($notaSnap['no_nota'] ?? null) ?? $receipt;
+
+            $headerSnapshot = $first['source_snapshot'];
+            $headerSnapshot['kas_umum_ids'] = $kasUmumIds;
+            $headerSnapshot['items'] = $itemSnapshots;
+
+            $headers[] = [
+                'source_transaction_id' => $headerSourceTxId,
+                'source_note_id' => $notaId,
+                'academic_year' => $year,
+                'transaction_date' => $first['transaction_date'],
+                'receipt_number' => $receipt,
+                'no_nota' => $noNota,
+                'description' => $summaryDescription,
+                'amount' => $totalAmount,
+                'bku_code' => $first['bku_code'],
+                'bku_label' => $first['bku_label'],
+                'has_nota' => $first['has_nota'],
+                'has_rapbs' => $first['has_rapbs'],
+                'store' => $first['store'],
+                'items' => $items,
+                'kas_umum_ids' => $kasUmumIds,
+                'source_snapshot' => $headerSnapshot,
+            ];
+        }
+
+        return $headers;
+    }
+
+    /**
+     * Buat ringkasan preview import untuk UI dan konfirmasi (berbasis header No. Bukti / Nota).
      *
      * @return array<string, mixed>
      */
@@ -400,8 +495,10 @@ class ArkasSourceReader
             $metadata = $this->inspectMetadata($readablePath);
             $selectedYear = $academicYear;
             $mapped = $this->readMappedTransactions($readablePath, $selectedYear);
+            $headers = $this->groupIntoHeaders($mapped['mappable']);
 
             $existingSourceIds = [];
+            $existingItemIds = [];
             if ($institutionId !== null && DbSchema::hasTable('transactions')) {
                 $existingSourceIds = Transaction::query()
                     ->where('institution_id', $institutionId)
@@ -409,19 +506,37 @@ class ArkasSourceReader
                     ->pluck('source_transaction_id')
                     ->flip()
                     ->all();
+
+                if (DbSchema::hasTable('transaction_items')) {
+                    $existingItemIds = TransactionItem::query()
+                        ->whereHas('transaction', fn ($q) => $q->where('institution_id', $institutionId))
+                        ->whereNotNull('source_item_id')
+                        ->pluck('source_item_id')
+                        ->flip()
+                        ->all();
+                }
             }
 
-            $totalTransactions = count($mapped['mappable']);
+            $totalTransactions = count($headers);
+            $totalItems = count($mapped['mappable']);
             $withNota = 0;
             $withoutNota = 0;
             $totalNominal = 0.0;
             $duplicateCount = 0;
             $sampleRows = [];
 
-            foreach ($mapped['mappable'] as $index => $item) {
-                $isDuplicate = isset($existingSourceIds[$item['source_transaction_id']]);
+            foreach ($headers as $index => $header) {
+                $isDuplicate = isset($existingSourceIds[$header['source_transaction_id']]);
+                if (! $isDuplicate) {
+                    foreach ($header['kas_umum_ids'] as $kId) {
+                        if (isset($existingItemIds[$kId])) {
+                            $isDuplicate = true;
+                            break;
+                        }
+                    }
+                }
 
-                if ($item['has_nota']) {
+                if ($header['has_nota']) {
                     $withNota++;
                 } else {
                     $withoutNota++;
@@ -431,21 +546,22 @@ class ArkasSourceReader
                     $duplicateCount++;
                 }
 
-                $totalNominal += $item['amount'];
+                $totalNominal += $header['amount'];
 
                 if ($index < 25) {
                     $sampleRows[] = [
-                        'source_transaction_id' => $item['source_transaction_id'],
-                        'source_note_id' => $item['source_note_id'],
-                        'transaction_date' => $item['transaction_date'],
-                        'receipt_number' => $item['receipt_number'],
-                        'description' => $item['description'],
-                        'amount' => $item['amount'],
-                        'bku_code' => $item['bku_code'],
-                        'bku_label' => $item['bku_label'],
-                        'store_name' => $item['store']['name'] ?? null,
-                        'has_nota' => $item['has_nota'],
-                        'has_rapbs' => $item['has_rapbs'],
+                        'source_transaction_id' => $header['source_transaction_id'],
+                        'source_note_id' => $header['source_note_id'],
+                        'transaction_date' => $header['transaction_date'],
+                        'receipt_number' => $header['receipt_number'],
+                        'description' => $header['description'],
+                        'items_count' => count($header['items']),
+                        'amount' => $header['amount'],
+                        'bku_code' => $header['bku_code'],
+                        'bku_label' => $header['bku_label'],
+                        'store_name' => $header['store']['name'] ?? null,
+                        'has_nota' => $header['has_nota'],
+                        'has_rapbs' => $header['has_rapbs'],
                         'is_duplicate' => $isDuplicate,
                     ];
                 }
@@ -457,6 +573,7 @@ class ArkasSourceReader
                 'selected_year' => $selectedYear,
                 'was_decrypted' => $wasEncrypted || ($metadata['was_decrypted'] ?? false),
                 'total_transactions' => $totalTransactions,
+                'total_items' => $totalItems,
                 'with_nota_count' => $withNota,
                 'without_nota_count' => $withoutNota,
                 'total_amount' => $totalNominal,
@@ -586,18 +703,36 @@ class ArkasSourceReader
     /**
      * @return array<string, string>
      */
-    private function loadRefKodeMap(PDO $pdo): array
+    private function loadRefKodeMap(PDO $pdo, ?int $academicYear = null, ?int $bentukPendidikanId = null): array
     {
         if (! $this->tableExists($pdo, 'ref_kode')) {
             return [];
         }
 
-        $rows = $pdo->query(
-            'SELECT id_ref_kode, uraian_kode, bentuk_pendidikan_id, tahun, sumber_dana_id FROM ref_kode'
-        )->fetchAll(PDO::FETCH_ASSOC);
+        $sql = 'SELECT id_ref_kode, uraian_kode, bentuk_pendidikan_id, tahun, sumber_dana_id
+                FROM ref_kode
+                WHERE id_ref_kode IN (
+                    SELECT DISTINCT id_ref_kode FROM rapbs WHERE id_ref_kode IS NOT NULL
+                    UNION
+                    SELECT DISTINCT id_ref_kode FROM kas_umum_nota WHERE id_ref_kode IS NOT NULL
+                )';
+        $params = [];
+
+        if ($academicYear !== null) {
+            $sql .= ' AND tahun = ?';
+            $params[] = $academicYear;
+        }
+
+        if ($bentukPendidikanId !== null) {
+            $sql .= ' AND bentuk_pendidikan_id = ?';
+            $params[] = $bentukPendidikanId;
+        }
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
 
         $map = [];
-        foreach ($rows as $row) {
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $id = $row['id_ref_kode'];
             $label = $row['uraian_kode'];
             $exactKey = "{$id}|{$row['tahun']}|{$row['sumber_dana_id']}|{$row['bentuk_pendidikan_id']}";
@@ -696,6 +831,22 @@ class ArkasSourceReader
         $stmt->execute([$table]);
 
         return (bool) $stmt->fetchColumn();
+    }
+
+    private function columnExists(PDO $pdo, string $table, string $column): bool
+    {
+        if (! preg_match('/^[A-Za-z0-9_]+$/', $table)) {
+            return false;
+        }
+
+        $stmt = $pdo->query("PRAGMA table_info({$table})");
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $col) {
+            if (($col['name'] ?? null) === $column) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function parseDate(?string $value): ?string

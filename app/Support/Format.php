@@ -38,4 +38,56 @@ class Format
 
         return $carbon->timezone($timezone)->format('d/m/Y');
     }
+
+    /**
+     * Konversi nominal angka ke kata-kata bahasa Indonesia (terbilang).
+     */
+    public static function terbilang(int|float|string|null $amount, bool $withCurrency = true): string
+    {
+        $number = (int) round(is_numeric($amount) ? abs((float) $amount) : 0);
+
+        if ($number === 0) {
+            return $withCurrency ? 'nol rupiah' : 'nol';
+        }
+
+        $words = trim(self::convertTerbilang($number));
+        $normalized = preg_replace('/\s+/', ' ', $words) ?? $words;
+
+        return $withCurrency ? $normalized.' rupiah' : $normalized;
+    }
+
+    private static function convertTerbilang(int $number): string
+    {
+        $units = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+
+        if ($number < 12) {
+            return $units[$number];
+        }
+        if ($number < 20) {
+            return self::convertTerbilang($number - 10).' belas';
+        }
+        if ($number < 100) {
+            return self::convertTerbilang((int) floor($number / 10)).' puluh '.self::convertTerbilang($number % 10);
+        }
+        if ($number < 200) {
+            return 'seratus '.self::convertTerbilang($number - 100);
+        }
+        if ($number < 1000) {
+            return self::convertTerbilang((int) floor($number / 100)).' ratus '.self::convertTerbilang($number % 100);
+        }
+        if ($number < 2000) {
+            return 'seribu '.self::convertTerbilang($number - 1000);
+        }
+        if ($number < 1000000) {
+            return self::convertTerbilang((int) floor($number / 1000)).' ribu '.self::convertTerbilang($number % 1000);
+        }
+        if ($number < 1000000000) {
+            return self::convertTerbilang((int) floor($number / 1000000)).' juta '.self::convertTerbilang($number % 1000000);
+        }
+        if ($number < 1000000000000) {
+            return self::convertTerbilang((int) floor($number / 1000000000)).' miliar '.self::convertTerbilang($number % 1000000000);
+        }
+
+        return self::convertTerbilang((int) floor($number / 1000000000000)).' triliun '.self::convertTerbilang($number % 1000000000000);
+    }
 }
