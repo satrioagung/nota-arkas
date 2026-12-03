@@ -47,6 +47,12 @@
             'pattern' => 'pengaturan.*',
             'icon' => 'settings',
         ],
+        [
+            'label' => 'Backup & Restore',
+            'route' => 'backup.index',
+            'pattern' => 'backup.*',
+            'icon' => 'archive',
+        ],
     ];
 @endphp
 

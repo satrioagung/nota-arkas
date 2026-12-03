@@ -96,9 +96,26 @@ class TransactionDocumentService
         $config['paper_size'] = $setting?->paper_size ?: 'A4';
         $config['paper_orientation'] = $setting?->paper_orientation ?: 'portrait';
 
+        // Ambil konfigurasi BKP (Belanja vs BKP Honor) dan Nota/Honor bawaan lembaga
+        $isPerorangan = $transaction->penyedia?->isPerorangan() ?? false;
+        $bkpType = $isPerorangan ? DocumentTemplate::TYPE_BKP_HONOR : DocumentTemplate::TYPE_BKP;
+
+        if ($transaction->institution_id !== null) {
+            $bkpTemplate = DocumentTemplate::query()
+                ->where('institution_id', $transaction->institution_id)
+                ->where('document_type', $bkpType)
+                ->orderByDesc('is_default')
+                ->first();
+
+            if ($bkpTemplate !== null && is_array($bkpTemplate->configuration)) {
+                $config = array_replace_recursive($config, $bkpTemplate->configuration);
+                $config['bkp_template_id'] = $bkpTemplate->id;
+            }
+        }
+
         // FR-13: Ambil konfigurasi template Nota per penyedia (atau fallback ke template Nota default lembaga)
         $notaTemplate = null;
-        if (! $transaction->penyedia?->isPerorangan()) {
+        if (! $isPerorangan) {
             $notaTemplate = $transaction->penyedia?->notaTemplate;
             if ($notaTemplate === null && $transaction->institution_id !== null) {
                 $notaTemplate = DocumentTemplate::query()
@@ -107,6 +124,12 @@ class TransactionDocumentService
                     ->where('is_default', true)
                     ->first();
             }
+        } elseif ($transaction->institution_id !== null) {
+            $notaTemplate = DocumentTemplate::query()
+                ->where('institution_id', $transaction->institution_id)
+                ->where('document_type', DocumentTemplate::TYPE_HONOR)
+                ->where('is_default', true)
+                ->first();
         }
 
         if ($notaTemplate !== null && is_array($notaTemplate->configuration)) {
@@ -577,12 +600,12 @@ class TransactionDocumentService
         }
 
         $variant = match ($template->document_type) {
-            DocumentTemplate::TYPE_BKP => self::VARIANT_BKP,
+            DocumentTemplate::TYPE_BKP, DocumentTemplate::TYPE_BKP_HONOR => self::VARIANT_BKP,
             DocumentTemplate::TYPE_NOTA, DocumentTemplate::TYPE_HONOR => self::VARIANT_NOTA,
             default => self::VARIANT_PAKET,
         };
 
-        if ($template->document_type === DocumentTemplate::TYPE_HONOR) {
+        if (in_array($template->document_type, [DocumentTemplate::TYPE_HONOR, DocumentTemplate::TYPE_BKP_HONOR], true)) {
             $guru = new Penyedia([
                 'institution_id' => $institution->id,
                 'tipe' => Penyedia::TIPE_PERORANGAN,
@@ -612,21 +635,37 @@ class TransactionDocumentService
         $tplConfig = is_array($template->configuration) ? $template->configuration : [];
 
         try {
-            $config = array_replace_recursive($data['config'], $tplConfig);
-            $mpdf = $this->createMpdf($config);
+            $binary = null;
+            if ($template->isDocx()) {
+                $docxService = app(DocxTemplateService::class);
+                $filledDocx = $docxService->fillDocxTemplate($template, $transaction, $fieldData);
+                $convertedPdf = $docxService->convertDocxToPdfIfAvailable($filledDocx);
+                if ($convertedPdf !== null && is_file($convertedPdf)) {
+                    $binary = file_get_contents($convertedPdf) ?: null;
+                    @unlink($convertedPdf);
+                }
+                if (is_file($filledDocx)) {
+                    @unlink($filledDocx);
+                }
+            }
 
-            $html = view('documents.custom', [
-                ...$data,
-                'config' => $config,
-                'template' => $template,
-                'tplConfig' => $tplConfig,
-                'fieldData' => $fieldData,
-            ])->render();
+            if ($binary === null) {
+                $config = array_replace_recursive($data['config'], $tplConfig);
+                $mpdf = $this->createMpdf($config);
 
-            $mpdf->WriteHTML($html);
-            $binary = $mpdf->Output('', 'S');
-            unset($mpdf);
-            gc_collect_cycles();
+                $html = view('documents.custom', [
+                    ...$data,
+                    'config' => $config,
+                    'template' => $template,
+                    'tplConfig' => $tplConfig,
+                    'fieldData' => $fieldData,
+                ])->render();
+
+                $mpdf->WriteHTML($html);
+                $binary = $mpdf->Output('', 'S');
+                unset($mpdf);
+                gc_collect_cycles();
+            }
 
             $relativePath = sprintf(
                 'documents/%d/%d/attachments/%s-%s.pdf',
@@ -708,8 +747,6 @@ class TransactionDocumentService
             'margin_bottom' => max(5, (int) ($margins['bottom'] ?? 15)),
             'margin_left' => max(5, (int) ($margins['left'] ?? 15)),
             'default_font' => $config['font_family'] ?? 'dejavusans',
-            'simpleTables' => true,
-            'packTableData' => true,
         ]);
     }
 

@@ -9,6 +9,7 @@ use App\Models\Transaction;
 use App\Models\TransactionAttachment;
 use App\Models\TransactionDocumentAttachment;
 use App\Models\TransactionItem;
+use App\Services\Arkas\ArkasSyncService;
 use App\Services\InstitutionContext;
 use App\Services\TransactionAttachmentService;
 use App\Services\TransactionDocumentService;
@@ -478,6 +479,28 @@ class Show extends Component
         }
     }
 
+    public function resolveKeepManual(ArkasSyncService $syncService, TransactionService $transactionService): void
+    {
+        try {
+            $this->transaction = $syncService->resolveKeepManual($this->transaction);
+            $this->syncFormFields($transactionService);
+            $this->dispatch('toast', message: 'Konflik diselesaikan: edit manual dipertahankan.', type: 'success');
+        } catch (Throwable $e) {
+            $this->dispatch('toast', message: $e->getMessage(), type: 'error');
+        }
+    }
+
+    public function resolveUseArkas(ArkasSyncService $syncService, TransactionService $transactionService): void
+    {
+        try {
+            $this->transaction = $syncService->resolveUseArkas($this->transaction);
+            $this->syncFormFields($transactionService);
+            $this->dispatch('toast', message: 'Konflik diselesaikan: nilai terbaru ARKAS diterapkan.', type: 'success');
+        } catch (Throwable $e) {
+            $this->dispatch('toast', message: $e->getMessage(), type: 'error');
+        }
+    }
+
     private function syncFormFields(TransactionService $transactionService): void
     {
         $effective = $transactionService->effectiveData($this->transaction);
@@ -561,6 +584,11 @@ class Show extends Component
             ? $customTemplates->firstWhere('id', (int) $this->customAttachmentTemplateId)
             : null;
 
+        $hasDocxTemplates = DocumentTemplate::query()
+            ->where('institution_id', $this->transaction->institution_id)
+            ->where('source_format', DocumentTemplate::FORMAT_DOCX)
+            ->exists();
+
         return view('livewire.transactions.show', [
             'evaluation' => $evaluation,
             'effective' => $effective,
@@ -571,6 +599,7 @@ class Show extends Component
             'generatePreviewHtml' => $generatePreviewHtml,
             'customTemplates' => $customTemplates,
             'selectedCustomTemplate' => $selectedCustomTemplate,
+            'hasDocxTemplates' => $hasDocxTemplates,
         ])->layoutData([
             'title' => 'Transaksi '.($this->transaction->receipt_number ?: '#'.$this->transaction->id),
             'subtitle' => $this->transaction->description,

@@ -18,6 +18,12 @@
                 @if ($effective['has_manual_override'])
                     <x-ui.badge variant="neutral">Memiliki Edit Manual</x-ui.badge>
                 @endif
+
+                @if ($transaction->sync_status === 'conflict')
+                    <x-ui.badge variant="warning" dot>Konflik Sinkronisasi</x-ui.badge>
+                @elseif ($transaction->sync_status === 'missing_in_source')
+                    <x-ui.badge variant="danger" dot>Hilang dari ARKAS Terbaru</x-ui.badge>
+                @endif
             </div>
 
             <p class="text-sm font-semibold text-slate-900">
@@ -61,6 +67,63 @@
             @endif
         </div>
     </div>
+
+    @if ($transaction->sync_status === 'conflict' && !empty($transaction->sync_conflict_data))
+        @php
+            $conflictDiffs = $transaction->sync_conflict_data['diffs'] ?? [];
+        @endphp
+        <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <p class="text-sm font-semibold text-amber-950">Konflik Sinkronisasi Database ARKAS</p>
+                    <p class="text-xs text-amber-800">
+                        Data sumber ARKAS berubah setelah Anda melakukan edit manual. Edit manual Anda tetap aman hingga Anda memilih resolusi berikut.
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <x-ui.button size="xs" variant="secondary" icon="shield-check" wire:click="resolveKeepManual">
+                        Pertahankan Edit Manual
+                    </x-ui.button>
+                    <x-ui.button
+                        size="xs"
+                        variant="primary"
+                        icon="refresh-cw"
+                        wire:click="resolveUseArkas"
+                        wire:confirm="Timpa edit manual transaksi ini dengan data terbaru dari ARKAS?"
+                    >
+                        Ambil Nilai Terbaru ARKAS
+                    </x-ui.button>
+                </div>
+            </div>
+
+            @if (!empty($conflictDiffs))
+                <div class="overflow-x-auto rounded-lg border border-amber-200 bg-white">
+                    <table class="min-w-full divide-y divide-slate-100 text-xs">
+                        <thead class="bg-slate-50 text-slate-500">
+                            <tr>
+                                <th class="px-3 py-2 text-left font-medium">Field</th>
+                                <th class="px-3 py-2 text-left font-medium">Snapshot ARKAS Lama</th>
+                                <th class="px-3 py-2 text-left font-medium">Nilai ARKAS Terbaru</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach ($conflictDiffs as $field => $diff)
+                                <tr>
+                                    <td class="px-3 py-2 font-medium text-slate-800">{{ $diff['label'] ?? $field }}</td>
+                                    <td class="px-3 py-2 text-slate-600">
+                                        {{ $field === 'amount' ? \App\Support\Format::rupiah($diff['old'] ?? 0) : ($diff['old'] ?: '-') }}
+                                    </td>
+                                    <td class="px-3 py-2 font-medium text-indigo-700">
+                                        {{ $field === 'amount' ? \App\Support\Format::rupiah($diff['new'] ?? 0) : ($diff['new'] ?: '-') }}
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+    @endif
 
     {{-- Tab Navigation --}}
     <div class="rounded-t-xl border border-b-0 border-slate-200/80 bg-white px-2 pt-2">
@@ -363,7 +426,7 @@
                         </div>
 
                         <x-ui.button variant="primary" size="sm" icon="plus" wire:click="openAddCustomAttachmentModal">
-                            + Tambah Lampiran Dokumen
+                            Tambah Lampiran Dokumen
                         </x-ui.button>
                     </div>
 
@@ -531,6 +594,16 @@
                         >
                             ZIP (PDF + Foto)
                         </x-ui.button>
+                        @if ($hasDocxTemplates)
+                            <x-ui.button
+                                href="{{ route('transaksi.documents.download-docx', $transaction) }}"
+                                variant="secondary"
+                                size="xs"
+                                icon="file-text"
+                            >
+                                Word (.docx)
+                            </x-ui.button>
+                        @endif
                     </div>
                 </div>
             @endif

@@ -33,6 +33,7 @@ class FoundationTest extends TestCase
             'master-data.index' => 'Master Data',
             'dokumen.index' => 'Dokumen',
             'pengaturan.index' => 'Pengaturan',
+            'backup.index' => 'Backup & Restore',
         ];
 
         foreach ($routes as $routeName => $expectedHeading) {

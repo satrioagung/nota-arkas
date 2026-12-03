@@ -137,19 +137,37 @@ class InstitutionService
         return [
             [
                 'document_type' => 'bkp',
-                'template_name' => 'BKP (Bukti Kas Pengeluaran)',
+                'source_format' => 'html',
+                'template_name' => 'BKP Belanja (Bukti Kas Pengeluaran)',
                 'is_built_in' => true,
                 'field_schema' => null,
                 'configuration' => [
-                    'show_letterhead' => true,
+                    'show_letterhead' => false,
                     'show_signatures' => true,
                     'show_stamp' => false,
                     'show_nip' => true,
+                    'receipt_ack_text' => 'Barang Tersebut Telah diterima dengan cukup baik',
+                ],
+                'is_default' => true,
+            ],
+            [
+                'document_type' => 'bkp_honor',
+                'source_format' => 'html',
+                'template_name' => 'BKP Honor (Bukti Kas Pengeluaran Honor)',
+                'is_built_in' => true,
+                'field_schema' => null,
+                'configuration' => [
+                    'show_letterhead' => false,
+                    'show_signatures' => true,
+                    'show_stamp' => false,
+                    'show_nip' => true,
+                    'receipt_ack_text' => 'Uang tersebut sudah diterima dengan cukup baik',
                 ],
                 'is_default' => true,
             ],
             [
                 'document_type' => 'nota',
+                'source_format' => 'html',
                 'template_name' => 'Nota Pembelian',
                 'is_built_in' => true,
                 'field_schema' => null,
@@ -163,6 +181,7 @@ class InstitutionService
             ],
             [
                 'document_type' => 'honor',
+                'source_format' => 'html',
                 'template_name' => 'Tanda Terima Honor',
                 'is_built_in' => true,
                 'field_schema' => null,
@@ -175,6 +194,7 @@ class InstitutionService
             ],
             [
                 'document_type' => 'paket',
+                'source_format' => 'html',
                 'template_name' => 'Paket Lengkap BKP + Nota + Dokumentasi',
                 'is_built_in' => true,
                 'field_schema' => null,

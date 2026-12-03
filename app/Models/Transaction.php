@@ -33,6 +33,8 @@ class Transaction extends Model
         'butuh_review_penyedia',
         'manual_data',
         'status',
+        'sync_status',
+        'sync_conflict_data',
     ];
 
     protected function casts(): array
@@ -41,6 +43,7 @@ class Transaction extends Model
             'academic_year' => 'integer',
             'source_snapshot' => 'array',
             'manual_data' => 'array',
+            'sync_conflict_data' => 'array',
             'transaction_date' => 'date',
             'amount' => 'decimal:2',
             'receipt_num' => 'integer',

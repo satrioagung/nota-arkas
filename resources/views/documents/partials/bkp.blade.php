@@ -1,197 +1,215 @@
 @php
     $kopMode = $config['letterhead_mode'] ?? 'auto';
-    $kopPos = $config['kop_position'] ?? 'center';
     $showStamp = (bool) ($config['show_stamp'] ?? false) && ! empty($assets['stamp']);
     $stampPos = $config['stamp_position'] ?? 'left';
-    $sigPos = $config['signature_position'] ?? 'split';
     $showSig = (bool) ($config['show_signatures'] ?? true);
     $showNip = (bool) ($config['show_nip'] ?? true);
     $cityPrefix = ! empty($config['city']) ? $config['city'].', ' : '';
 
-    $principalBlock = [
-        'title' => "Mengetahui,\nKepala Sekolah",
-        'name' => $institution?->principal_name ?: '.........................',
-        'nip' => ($showNip && $institution?->principal_nip) ? 'NIP. '.$institution->principal_nip : '',
-        'sig' => $assets['principal_signature'] ?? null,
-        'role' => 'principal',
-    ];
-    $treasurerBlock = [
-        'title' => $cityPrefix.$tanggalDokumen."\nBendahara",
-        'name' => $institution?->treasurer_name ?: '.........................',
-        'nip' => ($showNip && $institution?->treasurer_nip) ? 'NIP. '.$institution->treasurer_nip : '',
-        'sig' => $assets['treasurer_signature'] ?? null,
-        'role' => 'treasurer',
-    ];
+    // Pajak dari snapshot ARKAS
+    $snapPajak = $transaction->source_snapshot['pajak'] ?? [];
+    $taxRows = $transaction->source_snapshot['kas_umum']['tax_rows'] ?? [];
+    $ppnAmount = 0.0;
+    $pphAmount = 0.0;
 
-    if ($sigPos === 'swapped') {
-        $leftBlock = $treasurerBlock;
-        $rightBlock = $principalBlock;
-    } elseif ($sigPos === 'right_only') {
-        $leftBlock = null;
-        $rightBlock = $treasurerBlock;
-    } else {
-        $leftBlock = $principalBlock;
-        $rightBlock = $treasurerBlock;
+    foreach ($taxRows as $tr) {
+        $label = strtoupper((string) ($tr['kode_bku'] ?? '').' '.($tr['uraian'] ?? ''));
+        $val = (float) ($tr['saldo'] ?? 0);
+        if (str_contains($label, 'PPN')) {
+            $ppnAmount += $val;
+        } elseif (str_contains($label, 'PPH')) {
+            $pphAmount += $val;
+        }
     }
+
+    if ($ppnAmount <= 0 && ! empty($snapPajak['ppn'])) {
+        $ppnAmount = (float) $snapPajak['ppn'];
+    }
+    if ($pphAmount <= 0) {
+        $pphAmount = (float) (($snapPajak['pph_21'] ?? 0) + ($snapPajak['pph_22'] ?? 0) + ($snapPajak['pph_23'] ?? 0) + ($snapPajak['pph_4'] ?? 0));
+    }
+
+    $fiscalYear = $transaction->academic_year ?: ($transaction->transaction_date?->year ?? date('Y'));
+    $recipientName = $effective['penyedia']['nama'] ?: ($effective['nota']['nama_toko'] ?: '........................................');
+    $isHonorBranch = ($branch['branch'] ?? 'bkp_nota') === 'bkp_honor';
+    $ackText = $config['receipt_ack_text']
+        ?? ($isHonorBranch
+            ? 'Uang tersebut sudah diterima dengan cukup baik'
+            : 'Barang Tersebut Telah diterima dengan cukup baik');
 @endphp
 
 <div class="preview-sheet avoid-break">
-    {{-- KOP SEKOLAH --}}
-    <div class="kop-box">
-        @if ($kopMode === 'image' && ! empty($assets['letterhead']))
+    {{-- Opsional Kop Gambar / Logo di atas jika user mengaktifkan banner kop khusus --}}
+    @if ($kopMode === 'image' && ! empty($assets['letterhead']))
+        <div class="kop-box">
             <div class="kop-banner text-center">
                 <img src="{{ $assets['letterhead'] }}" alt="Kop Sekolah">
             </div>
-        @elseif ($kopPos === 'left' && ! empty($assets['logo']))
+        </div>
+    @elseif (! empty($assets['logo']) && ($config['show_letterhead'] ?? false))
+        <div class="kop-box">
             <table class="kop-table">
                 <tr>
-                    <td width="16%" class="text-left">
-                        <img src="{{ $assets['logo'] }}" alt="Logo" style="max-height: 68px; max-width: 68px;">
+                    <td width="14%" class="text-center">
+                        <img src="{{ $assets['logo'] }}" alt="Logo" style="max-height: 54px; max-width: 54px;">
                     </td>
-                    <td width="84%" class="text-left">
-                        <div class="kop-title">{{ $institution?->name ?? 'Lembaga Pendidikan' }}</div>
-                        @if (! empty($config['letterhead_text']))
-                            <p class="kop-sub">{!! nl2br(e($config['letterhead_text'])) !!}</p>
-                        @else
-                            <p class="kop-sub">
-                                {{ $institution?->npsn ? 'NPSN: '.$institution->npsn : '' }}
-                                {{ $institution?->address ? ' • '.$institution->address : '' }}
-                                {{ $institution?->phone ? ' • Telp: '.$institution->phone : '' }}
-                            </p>
-                        @endif
-                    </td>
-                </tr>
-            </table>
-        @else
-            <table class="kop-table">
-                <tr>
-                    @if (! empty($assets['logo']))
-                        <td width="14%" class="text-center">
-                            <img src="{{ $assets['logo'] }}" alt="Logo" style="max-height: 64px; max-width: 64px;">
-                        </td>
-                    @endif
                     <td class="text-center">
                         <div class="kop-title">{{ $institution?->name ?? 'Lembaga Pendidikan' }}</div>
                         @if (! empty($config['letterhead_text']))
                             <p class="kop-sub">{!! nl2br(e($config['letterhead_text'])) !!}</p>
-                        @else
+                        @elseif ($institution?->address || $institution?->npsn)
                             <p class="kop-sub">
                                 {{ $institution?->npsn ? 'NPSN: '.$institution->npsn : '' }}
                                 {{ $institution?->address ? ' • '.$institution->address : '' }}
-                                {{ $institution?->phone ? ' • Telp: '.$institution->phone : '' }}
                             </p>
                         @endif
                     </td>
-                    @if (! empty($assets['logo']))
-                        <td width="14%"></td>
-                    @endif
+                    <td width="14%"></td>
                 </tr>
             </table>
-        @endif
-    </div>
+        </div>
+    @endif
 
-    <div class="doc-title">Bukti Kas Pengeluaran (BKP)</div>
-
-    <table class="meta">
+    {{-- Kotak No BKP kanan atas --}}
+    <table width="100%" style="border-collapse: collapse;">
         <tr>
-            <td width="25%">Nomor Bukti</td>
-            <td width="2%">:</td>
-            <td width="73%"><strong>{{ $effective['bkp']['receipt_number'] ?: '-' }}</strong></td>
-        </tr>
-        <tr>
-            <td>Tanggal Transaksi</td>
-            <td>:</td>
-            <td>{{ $tanggalDokumen }}</td>
-        </tr>
-        <tr>
-            <td>Sumber Dana</td>
-            <td>:</td>
-            <td>{{ $effective['bkp']['sumber_dana'] ?: '-' }}</td>
-        </tr>
-        <tr>
-            <td>Kode Rekening</td>
-            <td>:</td>
-            <td>{{ $effective['bkp']['kode_rekening'] ?: '-' }} {{ $effective['bkp']['nama_rekening'] ? '('.$effective['bkp']['nama_rekening'].')' : '' }}</td>
-        </tr>
-        @if (! empty($effective['bkp']['uraian_kegiatan']))
-            <tr>
-                <td>Kegiatan / Program</td>
-                <td>:</td>
-                <td>{{ $effective['bkp']['uraian_kegiatan'] }}</td>
-            </tr>
-        @endif
-        <tr>
-            <td>Dibayarkan Kepada</td>
-            <td>:</td>
-            <td><strong>{{ $effective['penyedia']['nama'] ?: ($effective['nota']['nama_toko'] ?: '-') }}</strong></td>
-        </tr>
-        <tr>
-            <td>Untuk Pembayaran</td>
-            <td>:</td>
-            <td>{{ $effective['bkp']['description'] }}</td>
-        </tr>
-        <tr>
-            <td>Jumlah</td>
-            <td>:</td>
-            <td><strong>{{ \App\Support\Format::rupiah($effective['bkp']['amount']) }}</strong></td>
+            <td width="64%"></td>
+            <td width="36%" class="text-right">
+                <div class="bkp-no-box">
+                    No BKP : {{ $effective['bkp']['receipt_number'] ?: '' }}
+                </div>
+            </td>
         </tr>
     </table>
 
-    <div class="box-terbilang">
-        Terbilang: <strong>{{ $terbilang }}</strong>
+    <div class="bkp-heading">BUKTI KAS PENGELUARAN</div>
+
+    {{-- Data BKP --}}
+    <table class="bkp-meta">
+        <tr>
+            <td width="26%">Terima dari Bendahara</td>
+            <td width="2%">:</td>
+            <td width="72%"><strong>{{ $institution?->name ?? 'Lembaga Pendidikan' }}</strong></td>
+        </tr>
+        <tr>
+            <td>Uang Sejumlah</td>
+            <td>:</td>
+            <td class="bkp-line">{{ $terbilang }}</td>
+        </tr>
+        <tr>
+            <td style="padding-top: 8px;">Untuk Pembayaran</td>
+            <td style="padding-top: 8px;">:</td>
+            <td class="bkp-line" style="padding-top: 8px;">{{ $effective['bkp']['description'] }}</td>
+        </tr>
+        @if (! empty($effective['bkp']['kode_rekening']) || ! empty($effective['bkp']['sumber_dana']))
+            <tr>
+                <td></td>
+                <td></td>
+                <td class="bkp-line muted">
+                    {{ $effective['bkp']['sumber_dana'] ? $effective['bkp']['sumber_dana'].' • ' : '' }}
+                    {{ $effective['bkp']['kode_rekening'] ? 'Rek. '.$effective['bkp']['kode_rekening'] : '' }}
+                </td>
+            </tr>
+        @endif
+        <tr>
+            <td style="padding-top: 10px;"><strong><em>TERBILANG &nbsp;&nbsp;&nbsp; Rp</em></strong></td>
+            <td style="padding-top: 10px;">:</td>
+            <td class="bkp-line" style="padding-top: 10px;">
+                <strong>{{ \App\Support\Format::rupiah($effective['bkp']['amount'], false) }},-</strong>
+            </td>
+        </tr>
+    </table>
+
+    {{-- Tanggal kanan atas TTD --}}
+    <div class="text-right" style="margin-top: 10px; margin-bottom: 4px;">
+        {{ $cityPrefix }}{{ $tanggalDokumen }}
     </div>
 
+    {{-- 3 Kolom Tanda Tangan: Kepala Sekolah | Bendahara | Yang Menerima --}}
     @if ($showSig)
-        <table class="ttd">
+        <table class="ttd" style="margin-top: 4px;">
             <tr>
-                @if ($leftBlock !== null)
-                    <td width="{{ $showStamp && $stampPos === 'center' ? '40%' : '50%' }}">
-                        {!! nl2br(e($leftBlock['title'])) !!}
-                        <div class="ttd-visual">
-                            @if ($showStamp && $stampPos === 'left')
-                                <img src="{{ $assets['stamp'] }}" alt="Stempel Sekolah" class="stamp-img">
-                            @endif
-                            @if (! empty($leftBlock['sig']))
-                                <img src="{{ $leftBlock['sig'] }}" alt="Tanda Tangan" class="sig-img">
-                            @endif
-                        </div>
-                        <strong>{{ $leftBlock['name'] }}</strong><br>
-                        <span class="muted">{{ $leftBlock['nip'] }}</span>
-                    </td>
-                @else
-                    <td width="50%">
-                        @if ($showStamp && $stampPos === 'left')
-                            <div class="ttd-visual">
-                                <img src="{{ $assets['stamp'] }}" alt="Stempel Sekolah" class="stamp-img">
-                            </div>
-                        @endif
-                    </td>
-                @endif
-
-                @if ($showStamp && $stampPos === 'center')
-                    <td width="20%" style="vertical-align: middle;">
-                        <div class="ttd-visual">
-                            <img src="{{ $assets['stamp'] }}" alt="Stempel Sekolah" class="stamp-img">
-                        </div>
-                    </td>
-                @endif
-
-                <td width="{{ $showStamp && $stampPos === 'center' ? '40%' : '50%' }}">
-                    {!! nl2br(e($rightBlock['title'])) !!}
+                <td width="34%">
+                    Mengetahui dan Menyetujui :<br>
+                    Kepala Sekolah
                     <div class="ttd-visual">
-                        @if ($showStamp && $stampPos === 'right')
+                        @if ($showStamp && $stampPos === 'left')
                             <img src="{{ $assets['stamp'] }}" alt="Stempel Sekolah" class="stamp-img">
                         @endif
-                        @if (! empty($rightBlock['sig']))
-                            <img src="{{ $rightBlock['sig'] }}" alt="Tanda Tangan" class="sig-img">
+                        @if (! empty($assets['principal_signature']))
+                            <img src="{{ $assets['principal_signature'] }}" alt="TTD Kepala Sekolah" class="sig-img">
                         @endif
                     </div>
-                    <strong>{{ $rightBlock['name'] }}</strong><br>
-                    <span class="muted">{{ $rightBlock['nip'] }}</span>
+                    <strong style="text-decoration: underline;">{{ $institution?->principal_name ?: '.........................' }}</strong><br>
+                    <span class="muted">
+                        @if ($showNip)
+                            NIP. {{ $institution?->principal_nip ?: '' }}
+                        @endif
+                    </span>
+                </td>
+
+                <td width="33%">
+                    Lunas dibayar :<br>
+                    Bendahara,
+                    <div class="ttd-visual">
+                        @if ($showStamp && $stampPos === 'center')
+                            <img src="{{ $assets['stamp'] }}" alt="Stempel Sekolah" class="stamp-img">
+                        @endif
+                        @if (! empty($assets['treasurer_signature']))
+                            <img src="{{ $assets['treasurer_signature'] }}" alt="TTD Bendahara" class="sig-img">
+                        @endif
+                    </div>
+                    <strong style="text-decoration: underline;">{{ $institution?->treasurer_name ?: '.........................' }}</strong><br>
+                    <span class="muted">
+                        @if ($showNip)
+                            NIP. {{ $institution?->treasurer_nip ?: '' }}
+                        @endif
+                    </span>
+                </td>
+
+                <td width="33%">
+                    &nbsp;<br>
+                    Yang Menerima,
+                    <div class="ttd-visual">
+                        @if ($showStamp && $stampPos === 'right')
+                            <img src="{{ $assets['stamp'] }}" alt="Stempel" class="stamp-img">
+                        @endif
+                    </div>
+                    <strong>{{ $recipientName }}</strong><br>
+                    <span class="muted">&nbsp;</span>
                 </td>
             </tr>
         </table>
     @endif
+
+    {{-- Kotak Footer 3 Kolom: Penerimaan Barang | Pajak PPn/PPh | Pembukuan --}}
+    <table class="bkp-footer-box">
+        <tr>
+            <td width="35%" class="text-center" style="vertical-align: middle;">
+                @if ($isHonorBranch && str_contains(strtolower($ackText), 'uang tersebut'))
+                    Uang tersebut sudah diterima<br>
+                    dengan cukup baik
+                @elseif (str_contains(strtolower($ackText), 'dengan cukup baik'))
+                    {{ trim(str_ireplace('dengan cukup baik', '', $ackText)) }}<br>
+                    dengan cukup baik
+                @else
+                    {!! nl2br(e($ackText)) !!}
+                @endif
+            </td>
+            <td width="30%">
+                Telah dipungut :<br>
+                PPn = Rp {{ $ppnAmount > 0 ? \App\Support\Format::rupiah($ppnAmount, false) : '………………' }}<br>
+                PPh = Rp {{ $pphAmount > 0 ? \App\Support\Format::rupiah($pphAmount, false) : '………………' }}<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= Rp ………………
+            </td>
+            <td width="35%">
+                Telah dibukukan :<br>
+                BK. Tgl : {{ $tanggalDokumen }}<br>
+                BKP Pasal : {{ $effective['bkp']['kode_rekening'] ?: '………………….' }}<br>
+                Tahun Anggaran : {{ $fiscalYear }}
+            </td>
+        </tr>
+    </table>
 
     @if (! empty($config['footer_text']))
         <div class="doc-footer">{{ $config['footer_text'] }}</div>

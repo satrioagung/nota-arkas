@@ -102,4 +102,82 @@
         color: #6b7280;
         text-align: center;
     }
+
+    /* Layout resmi BKP (3 TTD + kotak PPN/PPh/dibukukan) */
+    .bkp-no-box {
+        border: 1.2px solid #111827;
+        padding: 3px 8px;
+        font-size: {{ $fontSize }}pt;
+        font-weight: bold;
+        display: inline-block;
+        min-width: 175px;
+        text-align: left;
+    }
+    .bkp-heading {
+        text-align: center;
+        font-size: {{ $fontSize + 4 }}pt;
+        font-weight: bold;
+        text-transform: uppercase;
+        text-decoration: underline;
+        margin: 10px 0 14px 0;
+    }
+    table.bkp-meta { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+    table.bkp-meta td { padding: 4px 4px; vertical-align: top; }
+    .bkp-line { border-bottom: 1px solid #111827; padding-bottom: 3px; }
+    .bkp-footer-box {
+        width: 100%;
+        border: 1.5px solid #111827;
+        border-collapse: collapse;
+        margin-top: 16px;
+        font-size: {{ max(8, $fontSize - 0.5) }}pt;
+        page-break-inside: avoid;
+    }
+    .bkp-footer-box td {
+        padding: 7px 9px;
+        vertical-align: top;
+        border-right: 1px solid #111827;
+    }
+    .bkp-footer-box td:last-child { border-right: none; }
+
+    /* Layout default Nota Pembelian (frame, kop kotak, header hijau zaitun, 10 baris) */
+    .nota-outer-frame {
+        border: 1.5px solid #111827;
+        padding: 14px;
+    }
+    .nota-kop-boxed {
+        border: 1.5px solid #111827;
+        padding: 6px 8px;
+        text-align: center;
+    }
+    .nota-bku-box {
+        border: 1.5px solid #111827;
+        padding: 3px 6px;
+        margin-top: 5px;
+        font-weight: bold;
+        font-size: {{ max(8, $fontSize - 0.5) }}pt;
+    }
+    table.nota-official {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+        border: 1.2px solid #111827;
+    }
+    table.nota-official th {
+        background-color: #4f6228;
+        color: #ffffff;
+        border: 1px solid #111827;
+        padding: 5px 6px;
+        font-size: {{ max(8, $fontSize - 0.5) }}pt;
+        font-weight: bold;
+    }
+    table.nota-official td {
+        border: 1px solid #111827;
+        padding: 4px 6px;
+        height: 20px;
+        vertical-align: middle;
+        font-size: {{ max(8, $fontSize - 0.5) }}pt;
+    }
+    table.nota-official tr.nota-row-alt td {
+        background-color: #e5e7eb;
+    }
 </style>

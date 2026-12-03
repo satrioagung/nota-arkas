@@ -5,7 +5,10 @@ namespace App\Livewire\Documents;
 use App\Models\DocumentGeneration;
 use App\Models\DocumentTemplate;
 use App\Models\Institution;
+use App\Models\Penyedia;
 use App\Models\Transaction;
+use App\Services\DocxTemplateService;
+use App\Services\InstitutionAssetService;
 use App\Services\InstitutionContext;
 use App\Services\TransactionDocumentService;
 use Illuminate\Contracts\View\View;
@@ -15,21 +18,18 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Livewire\WithPagination;
+use Livewire\WithFileUploads;
+use Throwable;
 
 #[Layout('components.layouts.app')]
 #[Title('Dokumen')]
 class Index extends Component
 {
-    use WithPagination;
+    use WithFileUploads;
 
     public ?int $activeInstitutionId = null;
 
-    public string $search = '';
-
-    public string $filterType = '';
-
-    // FR-10: Modal Tambah / Edit Template (Kustom & Layout)
+    // FR-10: Modal Tambah / Edit Template HTML (Kustom & Layout)
     public bool $showTemplateModal = false;
 
     public ?int $editingTemplateId = null;
@@ -71,7 +71,23 @@ class Index extends Component
     /** @var list<array{key: string, label: string, type: string, required: bool}> */
     public array $fieldSchema = [];
 
-    // Preview Template Modal
+    // Import Template Word (.docx)
+    public bool $showDocxImportModal = false;
+
+    public ?int $editingDocxTemplateId = null;
+
+    public string $docx_template_type = DocumentTemplate::TYPE_BKP;
+
+    public string $docx_template_name = '';
+
+    public mixed $docx_upload = null;
+
+    /** @var array<string, mixed>|null */
+    public ?array $docx_scan_result = null;
+
+    // Kamus Variabel & Preview Modal
+    public bool $showVariablesModal = false;
+
     public bool $showTemplatePreviewModal = false;
 
     public ?int $previewTemplateId = null;
@@ -88,17 +104,6 @@ class Index extends Component
     public function syncInstitution(InstitutionContext $context): void
     {
         $this->activeInstitutionId = $context->id();
-        $this->resetPage();
-    }
-
-    public function updatedSearch(): void
-    {
-        $this->resetPage();
-    }
-
-    public function updatedFilterType(): void
-    {
-        $this->resetPage();
     }
 
     public function openCreateCustomTemplate(): void
@@ -284,6 +289,7 @@ class Index extends Component
             DocumentTemplate::query()->create([
                 'institution_id' => $this->activeInstitutionId,
                 'document_type' => DocumentTemplate::TYPE_CUSTOM,
+                'source_format' => DocumentTemplate::FORMAT_HTML,
                 'template_name' => trim($this->tpl_name),
                 'is_built_in' => false,
                 'is_default' => false,
@@ -297,8 +303,175 @@ class Index extends Component
         $this->dispatch('toast', message: $msg, type: 'success');
     }
 
+    public function openDocxImportModal(string $defaultType = DocumentTemplate::TYPE_BKP): void
+    {
+        if ($this->activeInstitutionId === null) {
+            return;
+        }
+
+        $this->resetValidation();
+        $this->editingDocxTemplateId = null;
+        $this->docx_template_type = in_array($defaultType, [
+            DocumentTemplate::TYPE_BKP,
+            DocumentTemplate::TYPE_BKP_HONOR,
+            DocumentTemplate::TYPE_NOTA,
+            DocumentTemplate::TYPE_HONOR,
+            DocumentTemplate::TYPE_CUSTOM,
+        ], true) ? $defaultType : DocumentTemplate::TYPE_BKP;
+        $this->docx_template_name = '';
+        $this->docx_upload = null;
+        $this->docx_scan_result = null;
+        $this->showDocxImportModal = true;
+    }
+
+    public function openReplaceDocxModal(int $templateId): void
+    {
+        if ($this->activeInstitutionId === null) {
+            return;
+        }
+
+        $template = DocumentTemplate::query()
+            ->where('institution_id', $this->activeInstitutionId)
+            ->findOrFail($templateId);
+
+        $this->resetValidation();
+        $this->editingDocxTemplateId = $template->id;
+        $this->docx_template_type = $template->document_type;
+        $this->docx_template_name = $template->template_name;
+        $this->docx_upload = null;
+        $this->docx_scan_result = null;
+        $this->showDocxImportModal = true;
+    }
+
+    public function resetTemplateToHtml(int $templateId, InstitutionAssetService $assetService): void
+    {
+        if ($this->activeInstitutionId === null) {
+            return;
+        }
+
+        $template = DocumentTemplate::query()
+            ->where('institution_id', $this->activeInstitutionId)
+            ->findOrFail($templateId);
+
+        if ($template->docx_path) {
+            $shared = DocumentTemplate::query()
+                ->where('docx_path', $template->docx_path)
+                ->where('id', '!=', $template->id)
+                ->exists();
+            if (! $shared) {
+                $assetService->deleteLocalFile($template->docx_path);
+            }
+        }
+
+        $template->update([
+            'source_format' => DocumentTemplate::FORMAT_HTML,
+            'docx_path' => null,
+            'scanned_variables' => null,
+        ]);
+
+        $this->dispatch('toast', message: 'Template dikembalikan ke format PDF/HTML bawaan.', type: 'success');
+    }
+
+    public function updatedDocxUpload(mixed $file, DocxTemplateService $docxService): void
+    {
+        $this->docx_scan_result = null;
+        if ($file === null) {
+            return;
+        }
+
+        try {
+            $scan = $docxService->inspectDocxFile($file->getRealPath());
+            $this->docx_scan_result = $scan;
+
+            if (trim($this->docx_template_name) === '') {
+                $baseName = pathinfo((string) $file->getClientOriginalName(), PATHINFO_FILENAME);
+                $this->docx_template_name = Str::headline(str_replace(['_', '-'], ' ', $baseName ?: 'Template Word'));
+            }
+        } catch (Throwable $e) {
+            $this->addError('docx_upload', $e->getMessage());
+        }
+    }
+
+    public function importDocxTemplate(DocxTemplateService $docxService, InstitutionAssetService $assetService): void
+    {
+        if ($this->activeInstitutionId === null) {
+            return;
+        }
+
+        $validated = $this->validate([
+            'docx_template_type' => ['required', Rule::in([
+                DocumentTemplate::TYPE_BKP,
+                DocumentTemplate::TYPE_BKP_HONOR,
+                DocumentTemplate::TYPE_NOTA,
+                DocumentTemplate::TYPE_HONOR,
+                DocumentTemplate::TYPE_CUSTOM,
+            ])],
+            'docx_template_name' => ['required', 'string', 'max:120'],
+            'docx_upload' => ['required', 'file', 'mimes:docx', 'max:10240'],
+        ], [
+            'docx_template_name.required' => 'Nama template wajib diisi.',
+            'docx_upload.required' => 'Pilih file Microsoft Word (.docx) terlebih dahulu.',
+            'docx_upload.mimes' => 'File harus berformat .docx.',
+        ]);
+
+        $institution = Institution::query()->findOrFail($this->activeInstitutionId);
+        $scan = $docxService->inspectDocxFile($this->docx_upload->getRealPath());
+        $storedPath = $docxService->storeImportedDocx($institution, $this->docx_upload);
+
+        $fieldSchema = $scan['custom_variables'] !== [] ? $scan['custom_variables'] : null;
+
+        if ($this->editingDocxTemplateId !== null) {
+            $target = DocumentTemplate::query()
+                ->where('institution_id', $this->activeInstitutionId)
+                ->findOrFail($this->editingDocxTemplateId);
+
+            if ($target->docx_path) {
+                $shared = DocumentTemplate::query()
+                    ->where('docx_path', $target->docx_path)
+                    ->where('id', '!=', $target->id)
+                    ->exists();
+                if (! $shared) {
+                    $assetService->deleteLocalFile($target->docx_path);
+                }
+            }
+
+            $target->update([
+                'source_format' => DocumentTemplate::FORMAT_DOCX,
+                'template_name' => trim($validated['docx_template_name']),
+                'field_schema' => $fieldSchema,
+                'docx_path' => $storedPath,
+                'scanned_variables' => $scan,
+            ]);
+            $msg = "Template \"{$target->template_name}\" berhasil diperbarui dari file Word (.docx).";
+        } else {
+            DocumentTemplate::query()->create([
+                'institution_id' => $this->activeInstitutionId,
+                'document_type' => $validated['docx_template_type'],
+                'source_format' => DocumentTemplate::FORMAT_DOCX,
+                'template_name' => trim($validated['docx_template_name']),
+                'is_built_in' => false,
+                'is_default' => false,
+                'field_schema' => $fieldSchema,
+                'docx_path' => $storedPath,
+                'scanned_variables' => $scan,
+                'configuration' => [
+                    'nota_style' => 'kop_toko',
+                    'show_store_stamp' => true,
+                ],
+            ]);
+            $msg = 'Template Word (.docx) berhasil diimpor dan variabel otomatis dipetakan.';
+        }
+
+        $this->showDocxImportModal = false;
+        $this->editingDocxTemplateId = null;
+        $this->docx_upload = null;
+        $this->docx_scan_result = null;
+
+        $this->dispatch('toast', message: $msg, type: 'success');
+    }
+
     /**
-     * FR-13: Duplikat template Nota menjadi varian baru yang bisa dipasangkan ke Penyedia tertentu.
+     * FR-13: Duplikat template Nota default menjadi varian baru khusus penyedia.
      */
     public function duplicateNotaTemplate(int $templateId): void
     {
@@ -314,17 +487,44 @@ class Index extends Component
         $copy = DocumentTemplate::query()->create([
             'institution_id' => $this->activeInstitutionId,
             'document_type' => DocumentTemplate::TYPE_NOTA,
-            'template_name' => $source->template_name.' (Salinan)',
+            'source_format' => $source->source_format ?: DocumentTemplate::FORMAT_HTML,
+            'template_name' => $source->template_name.' (Varian Penyedia)',
             'is_built_in' => false,
             'is_default' => false,
-            'field_schema' => null,
+            'field_schema' => $source->field_schema,
+            'docx_path' => $source->docx_path,
+            'scanned_variables' => $source->scanned_variables,
             'configuration' => $source->configuration,
         ]);
 
-        $this->dispatch('toast', message: "Template \"{$copy->template_name}\" berhasil dibuat.", type: 'success');
+        $this->dispatch('toast', message: "Varian template \"{$copy->template_name}\" berhasil dibuat.", type: 'success');
     }
 
-    public function deleteTemplate(int $templateId): void
+    public function assignNotaTemplateToPenyedia(int $penyediaId, string $templateId): void
+    {
+        if ($this->activeInstitutionId === null) {
+            return;
+        }
+
+        $penyedia = Penyedia::query()
+            ->where('institution_id', $this->activeInstitutionId)
+            ->where('tipe', Penyedia::TIPE_TOKO)
+            ->findOrFail($penyediaId);
+
+        $resolvedId = null;
+        if ($templateId !== '') {
+            $tpl = DocumentTemplate::query()
+                ->where('institution_id', $this->activeInstitutionId)
+                ->where('document_type', DocumentTemplate::TYPE_NOTA)
+                ->findOrFail((int) $templateId);
+            $resolvedId = $tpl->id;
+        }
+
+        $penyedia->update(['nota_template_id' => $resolvedId]);
+        $this->dispatch('toast', message: "Template Nota untuk {$penyedia->nama} diperbarui.", type: 'success');
+    }
+
+    public function deleteTemplate(int $templateId, InstitutionAssetService $assetService): void
     {
         if ($this->activeInstitutionId === null) {
             return;
@@ -338,6 +538,17 @@ class Index extends Component
             $this->dispatch('toast', message: 'Template bawaan tidak dapat dihapus.', type: 'error');
 
             return;
+        }
+
+        if ($template->docx_path) {
+            // Hapus file .docx fisik hanya jika tidak dipakai template lain
+            $shared = DocumentTemplate::query()
+                ->where('docx_path', $template->docx_path)
+                ->where('id', '!=', $template->id)
+                ->exists();
+            if (! $shared) {
+                $assetService->deleteLocalFile($template->docx_path);
+            }
         }
 
         $template->delete();
@@ -359,47 +570,62 @@ class Index extends Component
         $this->showTemplatePreviewModal = true;
     }
 
-    public function render(TransactionDocumentService $documentService): View
+    public function render(TransactionDocumentService $documentService, DocxTemplateService $docxService): View
     {
         $institution = $this->activeInstitutionId
             ? Institution::query()->with('setting')->find($this->activeInstitutionId)
             : null;
 
-        $templates = $this->activeInstitutionId === null
+        // Bagian Atas: Template Dokumen Utama (BKP Belanja, BKP Honor, Nota Default, Honor, dan Template Kustom/Word — TANPA varian Nota khusus per penyedia)
+        $mainTemplates = $this->activeInstitutionId === null
             ? collect()
             : DocumentTemplate::query()
                 ->where('institution_id', $this->activeInstitutionId)
-                ->whereIn('document_type', [
-                    DocumentTemplate::TYPE_BKP,
-                    DocumentTemplate::TYPE_NOTA,
-                    DocumentTemplate::TYPE_HONOR,
-                    DocumentTemplate::TYPE_CUSTOM,
-                ])
-                ->withCount(['penyedia', 'documentAttachments'])
+                ->where(function ($q): void {
+                    $q->whereIn('document_type', [
+                        DocumentTemplate::TYPE_BKP,
+                        DocumentTemplate::TYPE_BKP_HONOR,
+                        DocumentTemplate::TYPE_HONOR,
+                        DocumentTemplate::TYPE_CUSTOM,
+                    ])
+                        ->orWhere(function ($notaQ): void {
+                            $notaQ->where('document_type', DocumentTemplate::TYPE_NOTA)
+                                ->where('is_built_in', true);
+                        });
+                })
+                ->withCount('documentAttachments')
                 ->orderByDesc('is_built_in')
-                ->orderByRaw("CASE document_type WHEN 'bkp' THEN 1 WHEN 'nota' THEN 2 WHEN 'honor' THEN 3 ELSE 4 END")
+                ->orderByRaw("CASE document_type WHEN 'bkp' THEN 1 WHEN 'bkp_honor' THEN 2 WHEN 'nota' THEN 3 WHEN 'honor' THEN 4 ELSE 5 END")
                 ->orderBy('id')
                 ->get();
 
-        $generations = $this->activeInstitutionId === null
-            ? DocumentGeneration::query()->whereRaw('1 = 0')->paginate(15)
-            : DocumentGeneration::query()
-                ->with(['transaction.penyedia', 'transaction.attachments'])
-                ->whereHas('transaction', function ($q): void {
-                    $q->where('institution_id', $this->activeInstitutionId)
-                        ->when($this->search !== '', function ($txQ): void {
-                            $term = '%'.trim($this->search).'%';
-                            $txQ->where(function ($sub) use ($term): void {
-                                $sub->where('receipt_number', 'like', $term)
-                                    ->orWhere('no_nota', 'like', $term)
-                                    ->orWhere('description', 'like', $term);
-                            });
-                        });
-                })
-                ->when($this->filterType !== '', fn ($q) => $q->where('document_type', $this->filterType))
-                ->latest('generated_at')
-                ->latest('id')
-                ->paginate(15);
+        // Bagian Bawah: Khusus Template Nota per Penyedia (FR-13)
+        $defaultNotaTemplate = $this->activeInstitutionId === null
+            ? null
+            : DocumentTemplate::query()
+                ->where('institution_id', $this->activeInstitutionId)
+                ->where('document_type', DocumentTemplate::TYPE_NOTA)
+                ->where('is_default', true)
+                ->first();
+
+        $customNotaTemplates = $this->activeInstitutionId === null
+            ? collect()
+            : DocumentTemplate::query()
+                ->where('institution_id', $this->activeInstitutionId)
+                ->where('document_type', DocumentTemplate::TYPE_NOTA)
+                ->where('is_built_in', false)
+                ->withCount('penyedia')
+                ->orderBy('template_name')
+                ->get();
+
+        $tokoList = $this->activeInstitutionId === null
+            ? collect()
+            : Penyedia::query()
+                ->with('notaTemplate')
+                ->where('institution_id', $this->activeInstitutionId)
+                ->where('tipe', Penyedia::TIPE_TOKO)
+                ->orderBy('nama')
+                ->get();
 
         $stats = [
             'total' => 0,
@@ -434,13 +660,17 @@ class Index extends Component
 
         return view('livewire.documents.index', [
             'institution' => $institution,
-            'templates' => $templates,
-            'generations' => $generations,
+            'mainTemplates' => $mainTemplates,
+            'defaultNotaTemplate' => $defaultNotaTemplate,
+            'customNotaTemplates' => $customNotaTemplates,
+            'tokoList' => $tokoList,
             'stats' => $stats,
             'previewTemplateHtml' => $previewTemplateHtml,
+            'variableDictionary' => $docxService->variableDictionary(),
+            'hasLibreOffice' => $docxService->resolveSofficeBinary() !== null,
         ])->layoutData([
             'title' => 'Dokumen',
-            'subtitle' => 'Pengelolaan template dokumen (BKP, Nota, Honor, Kustom) dan riwayat arsip yang sudah digenerate.',
+            'subtitle' => 'Pengelolaan template BKP, Nota Default, Kustom/Word (.docx), dan Template Nota khusus per Penyedia.',
             'breadcrumbs' => [
                 ['label' => 'Dokumen'],
             ],

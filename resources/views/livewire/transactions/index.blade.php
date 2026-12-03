@@ -414,6 +414,16 @@
                         >
                             ZIP (PDF + Foto)
                         </x-ui.button>
+                        @if ($hasDocxTemplates)
+                            <x-ui.button
+                                href="{{ route('transaksi.documents.download-docx', $generateTxId) }}"
+                                variant="secondary"
+                                size="xs"
+                                icon="file-text"
+                            >
+                                Word (.docx)
+                            </x-ui.button>
+                        @endif
                     </div>
                 </div>
             @endif

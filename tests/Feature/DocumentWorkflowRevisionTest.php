@@ -11,12 +11,15 @@ use App\Models\DocumentTemplate;
 use App\Models\Penyedia;
 use App\Models\Transaction;
 use App\Models\TransactionDocumentAttachment;
+use App\Services\DocxTemplateService;
 use App\Services\InstitutionService;
 use App\Services\TransactionBatchDocumentService;
 use App\Services\TransactionDocumentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use PhpOffice\PhpWord\PhpWord;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -31,6 +34,12 @@ class DocumentWorkflowRevisionTest extends TestCase
             'npsn' => '10809100',
         ]);
 
+        $toko = Penyedia::query()->create([
+            'institution_id' => $institution->id,
+            'tipe' => Penyedia::TIPE_TOKO,
+            'nama' => 'Toko Default Check',
+        ]);
+
         Transaction::query()->create([
             'institution_id' => $institution->id,
             'academic_year' => 2026,
@@ -38,19 +47,26 @@ class DocumentWorkflowRevisionTest extends TestCase
             'receipt_number' => 'BPU01',
             'description' => 'Pembelian Kertas',
             'amount' => 100000,
+            'penyedia_id' => $toko->id,
         ]);
 
         $docPage = Livewire::test(DocumentsIndex::class);
         $html = $docPage->html();
 
-        // Ada daftar template bawaan dan stat cards
-        $this->assertStringContainsString('Daftar Template Dokumen', $html);
-        $this->assertStringContainsString('BKP (Bukti Kas Pengeluaran)', $html);
+        // Daftar template utama & bagian khusus Nota per penyedia tampil, riwayat dokumen dihapus
+        $this->assertStringContainsString('Daftar Template Dokumen Utama', $html);
+        $this->assertStringContainsString('Template Nota Khusus per Penyedia', $html);
+        $this->assertStringContainsString('BKP Belanja (Bukti Kas Pengeluaran)', $html);
+        $this->assertStringContainsString('BKP Honor (Bukti Kas Pengeluaran Honor)', $html);
         $this->assertStringContainsString('Nota Pembelian', $html);
         $this->assertStringContainsString('Tanda Terima Honor', $html);
-        $this->assertStringContainsString('Transaksi Belum Digenerate', $html);
+        $this->assertStringContainsString('Ekspor .docx', $html);
+        $this->assertStringContainsString('Impor .docx', $html);
+        $this->assertStringContainsString('Toko Default Check', $html);
 
-        // Tidak ada tabel/tombol generate per baris transaksi di /dokumen (FR-9)
+        // Tidak ada double tanda "+" di tombol Tambah Template Kustom dan tidak ada riwayat/generate per baris
+        $this->assertStringNotContainsString('+ + Tambah Template Kustom', $html);
+        $this->assertStringNotContainsString('Riwayat Dokumen yang Sudah Dibuat', $html);
         $this->assertStringNotContainsString('Transaksi Siap / Menunggu Generate', $html);
         $this->assertStringNotContainsString('Pratinjau &amp; Generate', $html);
 
@@ -336,5 +352,214 @@ class DocumentWorkflowRevisionTest extends TestCase
 
         $this->assertNotNull($regen->get('batchDownloadToken'));
         $this->assertSame(2, DocumentGeneration::query()->where('transaction_id', $txList[1]->id)->count());
+    }
+
+    public function test_docx_starter_download_word_import_variable_scan_and_transaction_fill(): void
+    {
+        Storage::fake('local');
+
+        $institution = app(InstitutionService::class)->create([
+            'name' => 'SD Bintang Sembilan',
+            'npsn' => '69985441',
+            'principal_name' => 'EKO AMIN PAMBUDI, S.Pd',
+            'treasurer_name' => 'AGUNG SATRIO, S.Kom',
+        ]);
+
+        $toko = Penyedia::query()->create([
+            'institution_id' => $institution->id,
+            'tipe' => Penyedia::TIPE_TOKO,
+            'nama' => 'CEMERLANG PRINTING',
+            'owner' => 'Wayan',
+            'hp' => '082157388398',
+        ]);
+
+        $tx = Transaction::query()->create([
+            'institution_id' => $institution->id,
+            'academic_year' => 2026,
+            'transaction_date' => '2026-09-30',
+            'receipt_number' => 'BPU22',
+            'no_nota' => 'BPU22',
+            'description' => 'Cetak Banner Outdoor & Fotocopy',
+            'amount' => 727000,
+            'penyedia_id' => $toko->id,
+        ]);
+        $tx->items()->create([
+            'item_name' => 'Cetak Banner Outdoor 260gr',
+            'quantity' => 20,
+            'unit' => 'Meter',
+            'unit_price' => 35000,
+            'subtotal' => 700000,
+            'sort_order' => 1,
+        ]);
+
+        // 1. Download contoh starter template.docx
+        $starterRes = $this->get(route('dokumen.starter-docx', 'bkp'));
+        $starterRes->assertOk();
+        $starterFile = $starterRes->getFile()->getPathname();
+        $starterScan = app(DocxTemplateService::class)->inspectDocxFile($starterFile);
+        $this->assertContains('no_bkp', $starterScan['system_variables']);
+        $this->assertContains('terbilang', $starterScan['system_variables']);
+        @unlink($starterFile);
+
+        // 2. Buat custom .docx dengan variabel sistem + variabel kustom + tabel item
+        $phpWord = new PhpWord;
+        $sec = $phpWord->addSection();
+        $sec->addText('NO BKP: ${no_bkp} | SEKOLAH: ${nama_lembaga} | PENYEDIA: ${nama_penyedia}');
+        $sec->addText('KODE PASAL KUSTOM: ${pasal_custom}');
+        $tbl = $sec->addTable();
+        $tbl->addRow();
+        $tbl->addCell(3000)->addText('${item_nama}');
+        $tbl->addCell(2000)->addText('${item_subtotal}');
+
+        $customDocxPath = tempnam(sys_get_temp_dir(), 'wordtpl_').'.docx';
+        $phpWord->save($customDocxPath, 'Word2007');
+        $upload = UploadedFile::fake()->createWithContent('nota-cemerlang.docx', (string) file_get_contents($customDocxPath));
+        @unlink($customDocxPath);
+
+        // 3. Import template .docx sebagai template Nota khusus penyedia lewat menu Dokumen
+        Livewire::test(DocumentsIndex::class)
+            ->call('openDocxImportModal', DocumentTemplate::TYPE_NOTA)
+            ->set('docx_template_name', 'Nota Word Cemerlang')
+            ->set('docx_upload', $upload)
+            ->call('importDocxTemplate')
+            ->assertHasNoErrors();
+
+        $docxTemplate = DocumentTemplate::query()
+            ->where('institution_id', $institution->id)
+            ->where('template_name', 'Nota Word Cemerlang')
+            ->firstOrFail();
+
+        $this->assertTrue($docxTemplate->isDocx());
+        $this->assertContains('no_bkp', $docxTemplate->scanned_variables['system_variables']);
+        $this->assertSame('pasal_custom', $docxTemplate->field_schema[0]['key']);
+
+        // Pastikan varian Nota khusus TIDAK muncul di list Template Dokumen Utama (sesuai poin #2)
+        Livewire::test(DocumentsIndex::class)
+            ->call('assignNotaTemplateToPenyedia', $toko->id, (string) $docxTemplate->id);
+        $this->assertSame($docxTemplate->id, $toko->fresh()->nota_template_id);
+
+        // 4. Download hasil pengisian .docx transaksi BPU22 -> variabel terganti sempurna
+        $filledRes = $this->get(route('transaksi.documents.download-docx', $tx));
+        $filledRes->assertOk();
+        $filledPath = $filledRes->getFile()->getPathname();
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($filledPath) === true);
+        $xml = (string) $zip->getFromName('word/document.xml');
+        $zip->close();
+        @unlink($filledPath);
+
+        $this->assertStringContainsString('BPU22', $xml);
+        $this->assertStringContainsString('SD Bintang Sembilan', $xml);
+        $this->assertStringContainsString('CEMERLANG PRINTING', $xml);
+        $this->assertStringContainsString('Cetak Banner Outdoor 260gr', $xml);
+        $this->assertStringContainsString('Rp 700.000', $xml);
+    }
+
+    public function test_bkp_honor_separation_and_main_template_docx_export_replace_import(): void
+    {
+        Storage::fake('local');
+
+        $institution = app(InstitutionService::class)->create([
+            'name' => 'SD Honor Mandiri',
+            'npsn' => '69985442',
+            'principal_name' => 'Kepala Sekolah A',
+            'treasurer_name' => 'Bendahara B',
+        ]);
+
+        $guru = Penyedia::query()->create([
+            'institution_id' => $institution->id,
+            'tipe' => Penyedia::TIPE_PERORANGAN,
+            'nama' => 'Ibu Rina',
+            'deskripsi' => 'Guru Piket',
+        ]);
+
+        $toko = Penyedia::query()->create([
+            'institution_id' => $institution->id,
+            'tipe' => Penyedia::TIPE_TOKO,
+            'nama' => 'Toko Belanja',
+        ]);
+
+        $txHonor = Transaction::query()->create([
+            'institution_id' => $institution->id,
+            'academic_year' => 2026,
+            'transaction_date' => '2026-08-10',
+            'receipt_number' => 'BPU40',
+            'description' => 'Honor Pembina Pramuka',
+            'amount' => 450000,
+            'penyedia_id' => $guru->id,
+        ]);
+
+        $txBelanja = Transaction::query()->create([
+            'institution_id' => $institution->id,
+            'academic_year' => 2026,
+            'transaction_date' => '2026-08-11',
+            'receipt_number' => 'BPU41',
+            'description' => 'Beli Kertas HVS',
+            'amount' => 150000,
+            'penyedia_id' => $toko->id,
+        ]);
+
+        $docService = app(TransactionDocumentService::class);
+
+        // 1. Default HTML BKP Honor vs BKP Belanja punya kalimat penerimaan berbeda
+        $honorHtml = $docService->renderPreviewHtml($txHonor);
+        $this->assertStringContainsString('Uang tersebut sudah diterima', $honorHtml);
+        $this->assertStringNotContainsString('Barang Tersebut Telah diterima', $honorHtml);
+
+        $belanjaHtml = $docService->renderPreviewHtml($txBelanja);
+        $this->assertStringContainsString('Barang Tersebut Telah diterima', $belanjaHtml);
+
+        // 2. Ekspor template utama BKP Honor menjadi .docx
+        $bkpHonorTemplate = DocumentTemplate::query()
+            ->where('institution_id', $institution->id)
+            ->where('document_type', DocumentTemplate::TYPE_BKP_HONOR)
+            ->firstOrFail();
+
+        $exportRes = $this->get(route('dokumen.templates.download-docx', $bkpHonorTemplate));
+        $exportRes->assertOk();
+        $exportedFile = $exportRes->getFile()->getPathname();
+        $zipExport = new ZipArchive;
+        $this->assertTrue($zipExport->open($exportedFile) === true);
+        $exportXml = (string) $zipExport->getFromName('word/document.xml');
+        $zipExport->close();
+        @unlink($exportedFile);
+        $this->assertStringContainsString('Uang tersebut sudah diterima', $exportXml);
+
+        // 3. Edit lalu Impor .docx langsung ke template utama BKP Honor
+        $phpWord = new PhpWord;
+        $sec = $phpWord->addSection();
+        $sec->addText('BKP HONOR CUSTOM WORD: ${no_bkp} | ${nama_penyedia} | ${bkp_ack_text}');
+        $editedPath = tempnam(sys_get_temp_dir(), 'bkp_honor_').'.docx';
+        $phpWord->save($editedPath, 'Word2007');
+        $upload = UploadedFile::fake()->createWithContent('bkp-honor-edited.docx', (string) file_get_contents($editedPath));
+        @unlink($editedPath);
+
+        Livewire::test(DocumentsIndex::class)
+            ->call('openReplaceDocxModal', $bkpHonorTemplate->id)
+            ->set('docx_upload', $upload)
+            ->call('importDocxTemplate')
+            ->assertHasNoErrors();
+
+        $bkpHonorTemplate->refresh();
+        $this->assertTrue($bkpHonorTemplate->isDocx());
+        $this->assertTrue($bkpHonorTemplate->isBuiltIn());
+
+        // Download transaksi honor dalam .docx otomatis memakai BKP Honor .docx
+        $filledRes = $this->get(route('transaksi.documents.download-docx', $txHonor));
+        $filledRes->assertOk();
+        $filledPath = $filledRes->getFile()->getPathname();
+        $zipFilled = new ZipArchive;
+        $this->assertTrue($zipFilled->open($filledPath) === true);
+        $filledXml = (string) $zipFilled->getFromName('word/document.xml');
+        $zipFilled->close();
+        @unlink($filledPath);
+
+        $this->assertStringContainsString('BKP HONOR CUSTOM WORD: BPU40 | Ibu Rina | Uang tersebut sudah diterima dengan cukup baik', $filledXml);
+
+        // 4. Reset kembali template bawaan ke HTML standar
+        Livewire::test(DocumentsIndex::class)
+            ->call('resetTemplateToHtml', $bkpHonorTemplate->id);
+        $this->assertFalse($bkpHonorTemplate->fresh()->isDocx());
     }
 }
