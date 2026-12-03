@@ -203,23 +203,31 @@
                     </x-ui.dropdown>
 
                     {{-- User Menu --}}
-                    <x-ui.dropdown align="right" width="w-56">
+                    @php
+                        $authUser = auth()->user();
+                        $initials = $authUser
+                            ? collect(explode(' ', trim($authUser->name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('')
+                            : 'OP';
+                    @endphp
+                    <x-ui.dropdown align="right" width="w-60">
                         <x-slot:trigger>
                             <button
                                 type="button"
                                 class="inline-flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white py-1.5 pl-2 pr-3 text-left transition-colors hover:bg-slate-50"
                             >
                                 <span class="flex h-6 w-6 items-center justify-center rounded-md bg-indigo-50 text-xs font-semibold text-indigo-700">
-                                    OP
+                                    {{ $initials ?: 'OP' }}
                                 </span>
-                                <span class="hidden text-xs font-medium text-slate-700 sm:inline">Operator Lokal</span>
+                                <span class="hidden max-w-[140px] truncate text-xs font-medium text-slate-700 sm:inline">
+                                    {{ $authUser?->name ?? 'Operator Lokal' }}
+                                </span>
                                 <x-ui.icon name="chevron-down" class="h-3.5 w-3.5 text-slate-400" />
                             </button>
                         </x-slot:trigger>
 
                         <div class="border-b border-slate-100 px-3.5 py-2">
-                            <p class="text-xs font-semibold text-slate-900">Operator Sekolah</p>
-                            <p class="text-[11px] text-slate-400">Instalasi Lokal Multi-Lembaga</p>
+                            <p class="truncate text-xs font-semibold text-slate-900">{{ $authUser?->name ?? 'Operator Sekolah' }}</p>
+                            <p class="truncate text-[11px] text-slate-400">{{ $authUser?->email ?? 'Instalasi Lokal Multi-Lembaga' }}</p>
                         </div>
 
                         <div class="py-1">
@@ -229,6 +237,16 @@
                             <x-ui.dropdown-item href="{{ route('pengaturan.index') }}" icon="settings">
                                 Pengaturan Aplikasi
                             </x-ui.dropdown-item>
+                            <form method="POST" action="{{ route('logout') }}" class="border-t border-slate-100 mt-1 pt-1">
+                                @csrf
+                                <button
+                                    type="submit"
+                                    class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50"
+                                >
+                                    <x-ui.icon name="log-out" class="h-3.5 w-3.5" />
+                                    <span>Keluar (Logout)</span>
+                                </button>
+                            </form>
                         </div>
                     </x-ui.dropdown>
                 </div>

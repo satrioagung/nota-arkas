@@ -9,6 +9,7 @@ use App\Models\DocumentTemplate;
 use App\Models\Penyedia;
 use App\Models\Transaction;
 use App\Models\TransactionAttachment;
+use App\Models\User;
 use App\Services\InstitutionContext;
 use App\Services\InstitutionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -82,6 +83,7 @@ class SecurityAndIsolationTest extends TestCase
         ]);
 
         // Ketika lembaga aktif adalah Sekolah B, seluruh akses file & halaman milik Sekolah A wajib ditolak (404)
+        $this->actingAs(User::factory()->create());
         $context->setActive($instB);
 
         $this->get(route('transaksi.show', $txA))->assertNotFound();

@@ -258,23 +258,29 @@
                         <div class="space-y-2">
                             <p class="text-xs font-medium text-slate-700">Lembaga Tujuan Impor</p>
 
-                            <label class="flex items-start gap-2.5 rounded-lg border border-slate-200 p-2.5 text-xs">
-                                <input type="radio" wire:model.live="targetMode" value="create_from_arkas" class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
-                                <span>
-                                    <span class="font-semibold text-slate-900">Gunakan / Buat Otomatis dari Identitas ARKAS</span>
-                                    <span class="block text-slate-500">Mencocokkan berdasarkan NPSN, atau membuat lembaga baru jika belum terdaftar.</span>
-                                </span>
-                            </label>
+                            @unless ($isInstitutionLocked)
+                                <label class="flex items-start gap-2.5 rounded-lg border border-slate-200 p-2.5 text-xs">
+                                    <input type="radio" wire:model.live="targetMode" value="create_from_arkas" class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
+                                    <span>
+                                        <span class="font-semibold text-slate-900">Gunakan / Buat Otomatis dari Identitas ARKAS</span>
+                                        <span class="block text-slate-500">Mencocokkan berdasarkan NPSN, atau membuat lembaga baru jika belum terdaftar.</span>
+                                    </span>
+                                </label>
+                            @endunless
 
                             @if ($institutions->isNotEmpty())
                                 <label class="flex items-start gap-2.5 rounded-lg border border-slate-200 p-2.5 text-xs">
-                                    <input type="radio" wire:model.live="targetMode" value="existing" class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
+                                    @unless ($isInstitutionLocked)
+                                        <input type="radio" wire:model.live="targetMode" value="existing" class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
+                                    @endunless
                                     <span class="flex-1 space-y-1.5">
-                                        <span class="font-semibold text-slate-900">Impor ke Lembaga Terdaftar</span>
+                                        <span class="font-semibold text-slate-900">
+                                            {{ $isInstitutionLocked ? 'Lembaga Akun Anda' : 'Impor ke Lembaga Terdaftar' }}
+                                        </span>
                                         <select
                                             wire:model.live="targetInstitutionId"
-                                            @disabled($targetMode === 'create_from_arkas')
-                                            class="block h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-800 disabled:bg-slate-50 disabled:text-slate-400"
+                                            @disabled($targetMode === 'create_from_arkas' || $isInstitutionLocked)
+                                            class="block h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-800 disabled:bg-slate-50 disabled:text-slate-600"
                                         >
                                             @foreach ($institutions as $inst)
                                                 <option value="{{ $inst->id }}">

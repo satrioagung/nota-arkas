@@ -111,14 +111,23 @@ class Index extends Component
         $this->resetPage();
     }
 
-    public function openCreateModal(): void
+    public function openCreateModal(InstitutionContext $context): void
     {
+        if ($context->restrictedInstitutionId() !== null) {
+            $this->dispatch('toast', message: 'Akun Anda hanya dapat mengelola lembaga terdaftar milik Anda.', type: 'warning');
+
+            return;
+        }
+
         $this->resetForm();
         $this->showFormModal = true;
     }
 
-    public function openEditModal(int $id): void
+    public function openEditModal(int $id, InstitutionContext $context): void
     {
+        $restrictedId = $context->restrictedInstitutionId();
+        abort_if($restrictedId !== null && $id !== $restrictedId, 403);
+
         $institution = Institution::query()->findOrFail($id);
 
         $this->resetValidation();
@@ -139,6 +148,11 @@ class Index extends Component
 
     public function save(InstitutionService $service, InstitutionContext $context): void
     {
+        $restrictedId = $context->restrictedInstitutionId();
+        if ($restrictedId !== null && ($this->editingId === null || $this->editingId !== $restrictedId)) {
+            abort(403);
+        }
+
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:255'],
             'npsn' => [
@@ -182,8 +196,11 @@ class Index extends Component
         $this->dispatch('toast', message: $message, type: 'success');
     }
 
-    public function openSettingModal(int $id): void
+    public function openSettingModal(int $id, InstitutionContext $context): void
     {
+        $restrictedId = $context->restrictedInstitutionId();
+        abort_if($restrictedId !== null && $id !== $restrictedId, 403);
+
         $institution = Institution::query()->with('setting')->findOrFail($id);
         $setting = $institution->setting;
         $docSettings = $setting?->document_settings ?? [];
@@ -201,11 +218,14 @@ class Index extends Component
         $this->showSettingModal = true;
     }
 
-    public function saveSettings(InstitutionService $service): void
+    public function saveSettings(InstitutionService $service, InstitutionContext $context): void
     {
         if ($this->settingInstitutionId === null) {
             return;
         }
+
+        $restrictedId = $context->restrictedInstitutionId();
+        abort_if($restrictedId !== null && $this->settingInstitutionId !== $restrictedId, 403);
 
         $validated = $this->validate([
             'paper_size' => ['required', Rule::in(['A4', 'F4', 'Letter'])],
@@ -235,15 +255,21 @@ class Index extends Component
 
     public function activate(int $id, InstitutionContext $context): void
     {
-        $institution = $context->setActive($id);
-        $this->activeInstitutionId = $institution->id;
+        try {
+            $institution = $context->setActive($id);
+            $this->activeInstitutionId = $institution->id;
 
-        $this->dispatch('institution-switched', institutionId: $institution->id);
-        $this->dispatch('toast', message: 'Lembaga aktif diubah ke '.$institution->name, type: 'success');
+            $this->dispatch('institution-switched', institutionId: $institution->id);
+            $this->dispatch('toast', message: 'Lembaga aktif diubah ke '.$institution->name, type: 'success');
+        } catch (DomainException $e) {
+            $this->dispatch('toast', message: $e->getMessage(), type: 'error');
+        }
     }
 
-    public function confirmDelete(int $id): void
+    public function confirmDelete(int $id, InstitutionContext $context): void
     {
+        abort_if($context->restrictedInstitutionId() !== null, 403);
+
         $institution = Institution::query()
             ->withCount(['transactions', 'importBatches'])
             ->findOrFail($id);
@@ -259,6 +285,8 @@ class Index extends Component
 
     public function delete(InstitutionService $service, InstitutionContext $context): void
     {
+        abort_if($context->restrictedInstitutionId() !== null, 403);
+
         if ($this->deletingId === null) {
             return;
         }
@@ -294,11 +322,14 @@ class Index extends Component
         $this->treasurer_nip = '';
     }
 
-    public function render(): View
+    public function render(InstitutionContext $context): View
     {
+        $restrictedId = $context->restrictedInstitutionId();
+
         $institutions = Institution::query()
             ->with('setting')
             ->withCount(['transactions', 'importBatches', 'penyedia'])
+            ->when($restrictedId !== null, fn ($query) => $query->where('id', $restrictedId))
             ->when($this->search !== '', function ($query): void {
                 $term = '%'.trim($this->search).'%';
                 $query->where(function ($sub) use ($term): void {
@@ -319,6 +350,7 @@ class Index extends Component
         return view('livewire.institutions.index', [
             'institutions' => $institutions,
             'activeInstitution' => $activeInstitution,
+            'canManageMultipleInstitutions' => $restrictedId === null,
             'educationLevels' => [
                 'PAUD' => 'PAUD / TK',
                 'SD' => 'SD / MI',
@@ -329,7 +361,9 @@ class Index extends Component
             ],
         ])->layoutData([
             'title' => 'Lembaga',
-            'subtitle' => 'Kelola daftar sekolah/lembaga, penanggung jawab, dan konfigurasi dokumen per lembaga.',
+            'subtitle' => $restrictedId !== null
+                ? 'Kelola profil, penanggung jawab, dan konfigurasi dokumen lembaga Anda.'
+                : 'Kelola daftar sekolah/lembaga, penanggung jawab, dan konfigurasi dokumen per lembaga.',
             'breadcrumbs' => [
                 ['label' => 'Lembaga'],
             ],

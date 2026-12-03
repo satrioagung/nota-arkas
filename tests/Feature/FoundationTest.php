@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\Dashboard\Overview;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
@@ -25,6 +26,8 @@ class FoundationTest extends TestCase
 
     public function test_dashboard_and_all_sidebar_routes_return_ok(): void
     {
+        $this->actingAs(User::factory()->create());
+
         $routes = [
             'dashboard' => 'Dashboard',
             'lembaga.index' => 'Lembaga',

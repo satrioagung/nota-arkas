@@ -8,6 +8,7 @@ use App\Livewire\Transactions\Index as TransactionsIndex;
 use App\Models\DocumentGeneration;
 use App\Models\Penyedia;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Services\InstitutionService;
 use App\Services\TransactionAttachmentService;
 use App\Services\TransactionDocumentService;
@@ -21,6 +22,12 @@ use ZipArchive;
 class DocumentGeneratorTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->actingAs(User::factory()->create());
+    }
 
     public function test_institution_document_settings_uploads_transparent_png_assets_and_renders_live_preview(): void
     {

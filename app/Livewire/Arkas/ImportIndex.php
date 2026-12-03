@@ -274,22 +274,30 @@ class ImportIndex extends Component
             ? (string) $metadata['recommended_year']
             : 'all';
 
-        $npsn = $metadata['school']['npsn'] ?? null;
-        if ($npsn !== null) {
-            $matched = Institution::query()->where('npsn', $npsn)->first();
-            if ($matched !== null) {
-                $this->targetMode = 'existing';
-                $this->targetInstitutionId = $matched->id;
+        $restrictedId = app(InstitutionContext::class)->restrictedInstitutionId();
+
+        if ($restrictedId !== null) {
+            $this->targetMode = 'existing';
+            $this->targetInstitutionId = $restrictedId;
+            $this->activeInstitutionId = $restrictedId;
+        } else {
+            $npsn = $metadata['school']['npsn'] ?? null;
+            if ($npsn !== null) {
+                $matched = Institution::query()->where('npsn', $npsn)->first();
+                if ($matched !== null) {
+                    $this->targetMode = 'existing';
+                    $this->targetInstitutionId = $matched->id;
+                } elseif ($this->activeInstitutionId === null) {
+                    $this->targetMode = 'create_from_arkas';
+                    $this->targetInstitutionId = null;
+                } else {
+                    $this->targetMode = 'existing';
+                    $this->targetInstitutionId = $this->activeInstitutionId;
+                }
             } elseif ($this->activeInstitutionId === null) {
                 $this->targetMode = 'create_from_arkas';
                 $this->targetInstitutionId = null;
-            } else {
-                $this->targetMode = 'existing';
-                $this->targetInstitutionId = $this->activeInstitutionId;
             }
-        } elseif ($this->activeInstitutionId === null) {
-            $this->targetMode = 'create_from_arkas';
-            $this->targetInstitutionId = null;
         }
 
         $this->refreshPreview($reader);
@@ -328,6 +336,20 @@ class ImportIndex extends Component
 
     private function resolveTargetInstitution(InstitutionService $institutionService, InstitutionContext $context): Institution
     {
+        $restrictedId = $context->restrictedInstitutionId();
+        if ($restrictedId !== null) {
+            $institution = Institution::query()->findOrFail($restrictedId);
+            $sourceNpsn = trim((string) ($this->preview['school']['npsn'] ?? ''));
+
+            if ($sourceNpsn !== '' && $institution->npsn !== null && $sourceNpsn !== $institution->npsn) {
+                throw new \InvalidArgumentException(
+                    "Database ARKAS ini milik NPSN {$sourceNpsn}, tidak sesuai dengan lembaga akun Anda ({$institution->name} • NPSN {$institution->npsn})."
+                );
+            }
+
+            return $context->setActive($institution);
+        }
+
         if ($this->targetMode === 'create_from_arkas') {
             $school = $this->preview['school'] ?? [];
             $npsn = $school['npsn'] ?? null;
@@ -388,9 +410,13 @@ class ImportIndex extends Component
         }
     }
 
-    public function render(): View
+    public function render(InstitutionContext $context): View
     {
-        $institutions = Institution::query()->orderBy('name')->get(['id', 'name', 'npsn']);
+        $restrictedId = $context->restrictedInstitutionId();
+        $institutions = Institution::query()
+            ->when($restrictedId !== null, fn ($q) => $q->where('id', $restrictedId))
+            ->orderBy('name')
+            ->get(['id', 'name', 'npsn']);
 
         $batches = $this->activeInstitutionId
             ? ImportBatch::query()
@@ -422,6 +448,7 @@ class ImportIndex extends Component
             'batches' => $batches,
             'conflictTransactions' => $conflictTransactions,
             'missingTransactions' => $missingTransactions,
+            'isInstitutionLocked' => $restrictedId !== null,
         ])->layoutData([
             'title' => 'Data & Sinkronisasi ARKAS',
             'subtitle' => 'Unggah file database SQLite ARKAS secara aman (read-only) untuk impor awal maupun sinkronisasi pembaruan data tanpa menghapus edit manual.',

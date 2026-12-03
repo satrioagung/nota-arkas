@@ -8,6 +8,7 @@ use App\Livewire\Transactions\Show as TransactionsShow;
 use App\Models\DocumentGeneration;
 use App\Models\Penyedia;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Services\Arkas\ArkasImportService;
 use App\Services\InstitutionContext;
 use App\Services\InstitutionService;
@@ -22,6 +23,12 @@ use Tests\TestCase;
 class TransactionManagementTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->actingAs(User::factory()->create());
+    }
 
     public function test_transaction_list_natural_sort_page_size_no_scroll_and_institution_isolation(): void
     {

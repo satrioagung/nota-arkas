@@ -42,6 +42,13 @@ class Overview extends Component
 
     public function updatedSelectedInstitutionId(InstitutionContext $context): void
     {
+        $restrictedId = $context->restrictedInstitutionId();
+        if ($restrictedId !== null) {
+            $this->selectedInstitutionId = $restrictedId;
+
+            return;
+        }
+
         if ($this->selectedInstitutionId === null) {
             $context->clear();
             $this->filterYear = '';
@@ -78,7 +85,11 @@ class Overview extends Component
     public function render(InstitutionContext $context): View
     {
         $active = $context->active();
-        $institutions = Institution::query()->orderBy('name')->get(['id', 'name', 'npsn']);
+        $restrictedId = $context->restrictedInstitutionId();
+        $institutions = Institution::query()
+            ->when($restrictedId !== null, fn (Builder $q) => $q->where('id', $restrictedId))
+            ->orderBy('name')
+            ->get(['id', 'name', 'npsn']);
 
         if ($active !== null && $this->selectedInstitutionId !== $active->id) {
             $this->selectedInstitutionId = $active->id;
@@ -300,6 +311,7 @@ class Overview extends Component
         return view('livewire.dashboard.overview', [
             'activeInstitution' => $active,
             'institutions' => $institutions,
+            'isInstitutionLocked' => $restrictedId !== null,
             'availableYears' => $availableYears,
             'monthNames' => $monthNames,
             'totalTransaksi' => $totalTransaksi,
