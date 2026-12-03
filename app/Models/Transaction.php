@@ -153,6 +153,11 @@ class Transaction extends Model
         return $this->hasMany(TransactionAttachment::class)->orderBy('sort_order');
     }
 
+    public function documentAttachments(): HasMany
+    {
+        return $this->hasMany(TransactionDocumentAttachment::class)->latest('id');
+    }
+
     public function documentGenerations(): HasMany
     {
         return $this->hasMany(DocumentGeneration::class);

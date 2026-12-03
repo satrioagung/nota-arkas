@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToInstitution;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Penyedia extends Model
@@ -32,7 +33,13 @@ class Penyedia extends Model
         'rekening_bank',
         'kop',
         'stempel',
+        'nota_template_id',
     ];
+
+    public function notaTemplate(): BelongsTo
+    {
+        return $this->belongsTo(DocumentTemplate::class, 'nota_template_id');
+    }
 
     public function transactions(): HasMany
     {

@@ -3,9 +3,11 @@
 namespace App\Livewire\Transactions;
 
 use App\Models\DocumentGeneration;
+use App\Models\DocumentTemplate;
 use App\Models\Penyedia;
 use App\Models\Transaction;
 use App\Models\TransactionAttachment;
+use App\Models\TransactionDocumentAttachment;
 use App\Models\TransactionItem;
 use App\Services\InstitutionContext;
 use App\Services\TransactionAttachmentService;
@@ -13,6 +15,7 @@ use App\Services\TransactionDocumentService;
 use App\Services\TransactionService;
 use App\Services\TransactionStatusService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -78,10 +81,22 @@ class Show extends Component
 
     public bool $showPreviewModal = false;
 
+    // FR-12: Lampiran Dokumen Kustom
+    public bool $showCustomAttachmentModal = false;
+
+    public string $customAttachmentTemplateId = '';
+
+    /** @var array<string, mixed> */
+    public array $customAttachmentData = [];
+
     // Modal Generate Dokumen
     public bool $showGenerateModal = false;
 
     public string $generateDocNumber = '';
+
+    public string $generateNotaStyle = 'kop_toko';
+
+    public bool $showGeneratePreview = false;
 
     public ?int $generatedDocumentId = null;
 
@@ -242,18 +257,32 @@ class Show extends Component
     public function openGenerateModal(TransactionDocumentService $documentService): void
     {
         $branch = $documentService->resolveBranch($this->transaction);
-        $this->generateDocNumber = $branch['default_doc_number'];
-        $this->generatedDocumentId = $this->transaction->documentGenerations()->latest('id')->value('id');
+        $config = $documentService->resolveConfiguration($this->transaction);
+        $latest = $this->transaction->documentGenerations()->latest('id')->first();
+
+        $this->generateDocNumber = $latest?->doc_number ?: $branch['default_doc_number'];
+        $this->generateNotaStyle = $latest?->nota_style ?: (string) ($config['nota_style'] ?? 'kop_toko');
+        $this->showGeneratePreview = false;
+        $this->generatedDocumentId = $latest?->id;
         $this->showGenerateModal = true;
+    }
+
+    public function toggleGeneratePreview(): void
+    {
+        $this->showGeneratePreview = ! $this->showGeneratePreview;
     }
 
     public function generateDocument(TransactionDocumentService $documentService): void
     {
         $validated = $this->validate([
             'generateDocNumber' => ['nullable', 'string', 'max:255'],
+            'generateNotaStyle' => ['required', Rule::in(TransactionDocumentService::NOTA_STYLES)],
         ]);
 
-        $generation = $documentService->generatePdf($this->transaction, $validated['generateDocNumber'] ?? null);
+        $generation = $documentService->generatePdf($this->transaction, $validated['generateDocNumber'] ?? null, [
+            'variant' => TransactionDocumentService::VARIANT_PAKET,
+            'nota_style' => $validated['generateNotaStyle'],
+        ]);
         $this->generatedDocumentId = $generation->id;
         $this->transaction->refresh();
         $this->syncFormFields(app(TransactionService::class));
@@ -339,6 +368,105 @@ class Show extends Component
         $this->showPreviewModal = true;
     }
 
+    public function openAddCustomAttachmentModal(): void
+    {
+        $this->resetValidation();
+        $firstCustom = DocumentTemplate::query()
+            ->where('institution_id', $this->transaction->institution_id)
+            ->where('document_type', DocumentTemplate::TYPE_CUSTOM)
+            ->orderBy('template_name')
+            ->first();
+
+        $this->customAttachmentTemplateId = $firstCustom ? (string) $firstCustom->id : '';
+        $this->hydrateCustomAttachmentFields($firstCustom);
+        $this->showCustomAttachmentModal = true;
+    }
+
+    public function updatedCustomAttachmentTemplateId(string $value): void
+    {
+        $template = $value !== ''
+            ? DocumentTemplate::query()
+                ->where('institution_id', $this->transaction->institution_id)
+                ->where('document_type', DocumentTemplate::TYPE_CUSTOM)
+                ->find((int) $value)
+            : null;
+
+        $this->hydrateCustomAttachmentFields($template);
+    }
+
+    public function saveCustomAttachment(TransactionDocumentService $documentService): void
+    {
+        $this->validate([
+            'customAttachmentTemplateId' => ['required', 'integer'],
+        ], [
+            'customAttachmentTemplateId.required' => 'Pilih template dokumen kustom terlebih dahulu.',
+        ]);
+
+        $template = DocumentTemplate::query()
+            ->where('institution_id', $this->transaction->institution_id)
+            ->where('document_type', DocumentTemplate::TYPE_CUSTOM)
+            ->findOrFail((int) $this->customAttachmentTemplateId);
+
+        $rules = [];
+        $messages = [];
+        foreach (($template->field_schema ?? []) as $field) {
+            $key = $field['key'] ?? '';
+            if ($key === '') {
+                continue;
+            }
+            $fieldRules = [! empty($field['required']) ? 'required' : 'nullable'];
+            $type = $field['type'] ?? 'text';
+            if ($type === 'date') {
+                $fieldRules[] = 'date';
+            } elseif ($type === 'number') {
+                $fieldRules[] = 'numeric';
+            } else {
+                $fieldRules[] = 'string';
+            }
+            $rules["customAttachmentData.{$key}"] = $fieldRules;
+            $messages["customAttachmentData.{$key}.required"] = ($field['label'] ?? $key).' wajib diisi.';
+        }
+
+        if ($rules !== []) {
+            $this->validate($rules, $messages);
+        }
+
+        $documentService->generateCustomAttachmentPdf($this->transaction, $template, $this->customAttachmentData);
+        $this->transaction->refresh();
+        $this->showCustomAttachmentModal = false;
+        $this->customAttachmentData = [];
+        $this->dispatch('toast', message: 'Lampiran dokumen kustom berhasil dibuat & dilampirkan.', type: 'success');
+    }
+
+    public function deleteCustomAttachment(int $attachmentId, TransactionDocumentService $documentService): void
+    {
+        $attachment = TransactionDocumentAttachment::query()
+            ->where('transaction_id', $this->transaction->id)
+            ->findOrFail($attachmentId);
+
+        $documentService->deleteCustomAttachment($this->transaction, $attachment);
+        $this->transaction->refresh();
+        $this->dispatch('toast', message: 'Lampiran dokumen kustom dihapus.', type: 'success');
+    }
+
+    private function hydrateCustomAttachmentFields(?DocumentTemplate $template): void
+    {
+        $this->customAttachmentData = [];
+        if ($template === null) {
+            return;
+        }
+
+        foreach (($template->field_schema ?? []) as $field) {
+            $key = $field['key'] ?? '';
+            if ($key === '') {
+                continue;
+            }
+            $this->customAttachmentData[$key] = ($field['type'] ?? 'text') === 'date'
+                ? ($this->transaction->transaction_date?->format('Y-m-d') ?? now()->format('Y-m-d'))
+                : '';
+        }
+    }
+
     public function resetToArkas(TransactionService $transactionService): void
     {
         try {
@@ -385,7 +513,7 @@ class Show extends Component
         TransactionService $transactionService,
         TransactionDocumentService $documentService,
     ): View {
-        $this->transaction->load(['penyedia', 'items', 'attachments', 'audits.user', 'importBatch', 'documentGenerations']);
+        $this->transaction->load(['penyedia.notaTemplate', 'items', 'attachments', 'documentAttachments.template', 'audits.user', 'importBatch', 'documentGenerations']);
 
         $evaluation = $statusService->evaluate($this->transaction);
         $effective = $transactionService->effectiveData($this->transaction);
@@ -415,6 +543,24 @@ class Show extends Component
             ? DocumentGeneration::query()->find($this->generatedDocumentId)
             : null;
 
+        $generatePreviewHtml = null;
+        if ($this->showGenerateModal && $this->showGeneratePreview) {
+            $generatePreviewHtml = $documentService->renderPreviewHtml($this->transaction, $this->generateDocNumber, [
+                'variant' => TransactionDocumentService::VARIANT_PAKET,
+                'nota_style' => $this->generateNotaStyle,
+            ]);
+        }
+
+        $customTemplates = DocumentTemplate::query()
+            ->where('institution_id', $this->transaction->institution_id)
+            ->where('document_type', DocumentTemplate::TYPE_CUSTOM)
+            ->orderBy('template_name')
+            ->get();
+
+        $selectedCustomTemplate = $this->customAttachmentTemplateId !== ''
+            ? $customTemplates->firstWhere('id', (int) $this->customAttachmentTemplateId)
+            : null;
+
         return view('livewire.transactions.show', [
             'evaluation' => $evaluation,
             'effective' => $effective,
@@ -422,6 +568,9 @@ class Show extends Component
             'penyediaComboboxItems' => $penyediaComboboxItems,
             'previewPhoto' => $previewPhoto,
             'generatedDocument' => $generatedDocument,
+            'generatePreviewHtml' => $generatePreviewHtml,
+            'customTemplates' => $customTemplates,
+            'selectedCustomTemplate' => $selectedCustomTemplate,
         ])->layoutData([
             'title' => 'Transaksi '.($this->transaction->receipt_number ?: '#'.$this->transaction->id),
             'subtitle' => $this->transaction->description,

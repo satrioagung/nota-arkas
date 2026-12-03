@@ -475,7 +475,7 @@ class TransactionManagementTest extends TestCase
         $showHtml = $showComponent->html();
         $this->assertStringContainsString('Informasi BKP', $showHtml);
         $this->assertStringContainsString('Rincian Barang (0)', $showHtml);
-        $this->assertStringContainsString('Foto (0)', $showHtml);
+        $this->assertStringContainsString('Foto dan Lampiran (0)', $showHtml);
         $this->assertStringNotContainsString("setTab('nota')", $showHtml);
         $this->assertStringNotContainsString("setTab('penyedia')", $showHtml);
         $this->assertStringContainsString('Tampilkan Perorangan (Honor)', $showHtml);

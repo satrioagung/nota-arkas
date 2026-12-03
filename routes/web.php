@@ -1,13 +1,15 @@
 <?php
 
 use App\Http\Controllers\ArkasUploadController;
-use App\Http\Controllers\ModulePlaceholderController;
+use App\Http\Controllers\InstitutionAssetController;
 use App\Http\Controllers\TransactionAttachmentController;
 use App\Http\Controllers\TransactionDocumentController;
 use App\Livewire\Arkas\ImportIndex as ArkasImportIndex;
 use App\Livewire\Dashboard\Overview;
+use App\Livewire\Documents\Index as DocumentsIndex;
 use App\Livewire\Institutions\Index as InstitutionsIndex;
 use App\Livewire\MasterData\Index as MasterDataIndex;
+use App\Livewire\Settings\DocumentSettingsPage;
 use App\Livewire\Transactions\Index as TransactionsIndex;
 use App\Livewire\Transactions\Show as TransactionsShow;
 use Illuminate\Support\Facades\Route;
@@ -21,18 +23,22 @@ Route::post('/data-arkas/upload-chunk', [ArkasUploadController::class, 'uploadCh
     ->name('arkas.upload-chunk');
 
 Route::get('/transaksi', TransactionsIndex::class)->name('transaksi.index');
+Route::get('/transaksi/batch/{token}/download', [TransactionDocumentController::class, 'batchDownload'])
+    ->name('transaksi.batch.download');
 Route::get('/transaksi/{transaction}', TransactionsShow::class)->name('transaksi.show');
 Route::get('/transaksi/{transaction}/lampiran/{attachment}', [TransactionAttachmentController::class, 'show'])
     ->name('transaksi.attachments.show');
+Route::get('/transaksi/{transaction}/lampiran-dokumen/{attachment}', [TransactionDocumentController::class, 'showCustomAttachment'])
+    ->name('transaksi.document-attachments.show');
 Route::get('/transaksi/{transaction}/dokumen/{generation}/download', [TransactionDocumentController::class, 'download'])
     ->name('transaksi.documents.download');
 
 Route::get('/master-data', MasterDataIndex::class)->name('master-data.index');
+Route::get('/master-data/penyedia/{penyedia}/stempel', [InstitutionAssetController::class, 'penyediaStamp'])
+    ->name('master-data.penyedia.stamp');
 
-Route::get('/dokumen', [ModulePlaceholderController::class, 'show'])
-    ->defaults('module', 'dokumen')
-    ->name('dokumen.index');
+Route::get('/dokumen', DocumentsIndex::class)->name('dokumen.index');
 
-Route::get('/pengaturan', [ModulePlaceholderController::class, 'show'])
-    ->defaults('module', 'pengaturan')
-    ->name('pengaturan.index');
+Route::get('/pengaturan', DocumentSettingsPage::class)->name('pengaturan.index');
+Route::get('/pengaturan/assets/{institution}/{type}', [InstitutionAssetController::class, 'show'])
+    ->name('pengaturan.assets.show');

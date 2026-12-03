@@ -139,21 +139,32 @@
                         </p>
                     </div>
 
-                    {{-- FR-2: Page Size Selector --}}
-                    <div class="flex items-center gap-2 text-xs text-slate-600">
-                        <label for="tx-page-size" class="whitespace-nowrap font-medium">Baris per halaman:</label>
-                        <select
-                            id="tx-page-size"
-                            x-model="pageSize"
-                            x-on:change="changePageSize($event.target.value)"
-                            class="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+                    {{-- FR-2 & FR-11: Generate Semua + Page Size Selector --}}
+                    <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                        <x-ui.button
+                            variant="primary"
+                            size="sm"
+                            icon="files"
+                            wire:click="openBatchGenerateModal"
                         >
-                            <option value="10">10</option>
-                            <option value="25">25</option>
-                            <option value="50">50</option>
-                            <option value="100">100</option>
-                            <option value="all">Semua</option>
-                        </select>
+                            {{ count($selectedIds) > 0 ? 'Generate Semua ('.count($selectedIds).')' : 'Generate Semua' }}
+                        </x-ui.button>
+
+                        <div class="flex items-center gap-2">
+                            <label for="tx-page-size" class="whitespace-nowrap font-medium">Baris per halaman:</label>
+                            <select
+                                id="tx-page-size"
+                                x-model="pageSize"
+                                x-on:change="changePageSize($event.target.value)"
+                                class="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+                            >
+                                <option value="10">10</option>
+                                <option value="25">25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                                <option value="all">Semua</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
             </x-slot:header>
@@ -319,12 +330,12 @@
         </x-ui.card>
     @endif
 
-    {{-- Modal Generate / Detail Dokumen (FR-4 Branching + FR-5 Prefill No. Nota) --}}
+    {{-- Modal Generate / Detail Dokumen (FR-4 Branching + FR-5 Prefill No. Nota + Preview + Multi-Download) --}}
     <x-ui.modal
         wire:model="showGenerateModal"
         :title="$generatedDocument ? 'Detail Dokumen Transaksi' : 'Generate Dokumen Transaksi'"
         :subtitle="$generateBranchLabel"
-        maxWidth="md"
+        :maxWidth="$showGeneratePreview ? '3xl' : 'lg'"
     >
         <form wire:submit="generateDocument" class="space-y-4">
             <div class="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3.5 text-xs">
@@ -339,43 +350,225 @@
                 </p>
             </div>
 
-            <x-ui.input
-                wire:model="generateDocNumber"
-                name="generateDocNumber"
-                :label="$generateBranchType === 'perorangan' ? 'No. Tanda Terima Honor (Default = No. Bukti)' : 'No. Nota (Default = No. Bukti)'"
-                hint="Terisi otomatis dari nomor bukti transaksi dan dapat diubah jika toko memiliki nomor nota sendiri."
-            />
+            <div class="grid grid-cols-1 gap-3 {{ $generateBranchType === 'perorangan' ? '' : 'sm:grid-cols-2' }}">
+                <x-ui.input
+                    wire:model="generateDocNumber"
+                    name="generateDocNumber"
+                    :label="$generateBranchType === 'perorangan' ? 'No. Tanda Terima Honor (Default = No. Bukti)' : 'No. Nota (Default = No. Bukti)'"
+                    hint="Terisi otomatis dari nomor bukti dan dapat diubah."
+                />
 
-            @if ($generatedDocument)
-                <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
-                    <p class="font-semibold">Dokumen PDF sudah tersedia untuk diunduh.</p>
-                    @if ($generatedDocument->generated_at)
-                        <p class="mt-0.5 text-[11px] text-emerald-700">
-                            Terakhir digenerate: {{ $generatedDocument->generated_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB
-                        </p>
-                    @endif
+                @if ($generateBranchType !== 'perorangan')
+                    <x-ui.select
+                        wire:model="generateNotaStyle"
+                        name="generateNotaStyle"
+                        label="Gaya Template Nota"
+                        :options="[
+                            'sederhana' => 'Nota Sederhana',
+                            'kop_toko' => 'Nota dengan Kop Toko',
+                            'identitas_penyedia' => 'Identitas Penyedia Lengkap',
+                        ]"
+                    />
+                @endif
+            </div>
+
+            @if ($showGeneratePreview && $generatePreviewHtml)
+                <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                    <iframe title="Pratinjau Dokumen PDF" srcdoc="{{ $generatePreviewHtml }}" class="h-80 w-full border-0"></iframe>
                 </div>
             @endif
 
-            <div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
-                <x-ui.button variant="secondary" x-on:click="open = false">Tutup</x-ui.button>
-                <x-ui.button
-                    type="submit"
-                    :variant="$generatedDocument ? 'secondary' : 'primary'"
-                    :icon="$generatedDocument ? 'refresh-cw' : 'file-check-2'"
-                >
-                    {{ $generatedDocument ? 'Generate Ulang' : 'Generate PDF' }}
+            @if ($generatedDocument)
+                <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 space-y-2">
+                    <div>
+                        <p class="font-semibold">Dokumen PDF sudah tersedia untuk diunduh.</p>
+                        @if ($generatedDocument->generated_at)
+                            <p class="mt-0.5 text-[11px] text-emerald-700">
+                                Terakhir digenerate: {{ $generatedDocument->generated_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB
+                            </p>
+                        @endif
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$generateTxId, $generatedDocument, 'variant' => 'bkp']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="file-text"
+                        >
+                            BKP Saja
+                        </x-ui.button>
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$generateTxId, $generatedDocument, 'variant' => 'nota']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="receipt"
+                        >
+                            {{ $generateBranchType === 'perorangan' ? 'Honor Saja' : 'Nota Saja' }}
+                        </x-ui.button>
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$generateTxId, $generatedDocument, 'variant' => 'zip']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="archive"
+                        >
+                            ZIP (PDF + Foto)
+                        </x-ui.button>
+                    </div>
+                </div>
+            @endif
+
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <x-ui.button type="button" variant="ghost" size="sm" icon="eye" wire:click="toggleGeneratePreview">
+                    {{ $showGeneratePreview ? 'Tutup Pratinjau' : 'Pratinjau' }}
                 </x-ui.button>
-                @if ($generatedDocument)
+
+                <div class="flex flex-wrap justify-end gap-2">
+                    <x-ui.button variant="secondary" x-on:click="open = false">Tutup</x-ui.button>
                     <x-ui.button
-                        href="{{ route('transaksi.documents.download', [$generateTxId, $generatedDocument]) }}"
-                        variant="success"
-                        icon="download"
+                        type="submit"
+                        :variant="$generatedDocument ? 'secondary' : 'primary'"
+                        :icon="$generatedDocument ? 'refresh-cw' : 'file-check-2'"
                     >
-                        Download
+                        {{ $generatedDocument ? 'Generate Ulang' : 'Generate PDF' }}
                     </x-ui.button>
-                @endif
+                    @if ($generatedDocument)
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$generateTxId, $generatedDocument]) }}"
+                            variant="success"
+                            icon="download"
+                        >
+                            Download
+                        </x-ui.button>
+                    @endif
+                </div>
             </div>
         </form>
+    </x-ui.modal>
+
+    {{-- FR-11: Modal Generate Semua + Pop-up Pilihan Format Unduhan --}}
+    <x-ui.modal
+        wire:model="showBatchModal"
+        :title="$batchStage === 'done' ? 'Unduh Hasil Generate Dokumen' : 'Generate Semua Dokumen'"
+        maxWidth="lg"
+    >
+        @if ($batchStage === 'confirm')
+            <div class="space-y-4">
+                <div class="rounded-lg border border-indigo-100 bg-indigo-50/70 p-4 text-xs text-indigo-950 space-y-1.5">
+                    @if ($batchFromSelection)
+                        <p class="font-semibold">
+                            Generate dokumen untuk {{ $batchTotalCount }} transaksi yang dipilih?
+                        </p>
+                    @else
+                        <p class="font-semibold">
+                            Generate untuk seluruh {{ $batchTotalCount }} transaksi hasil filter saat ini?
+                        </p>
+                    @endif
+                    <p class="text-indigo-800">
+                        Belum digenerate: <strong>{{ max(0, $batchTotalCount - $batchAlreadyGeneratedCount) }}</strong> •
+                        Sudah pernah digenerate: <strong>{{ $batchAlreadyGeneratedCount }}</strong>
+                    </p>
+                </div>
+
+                <label class="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700 cursor-pointer">
+                    <input
+                        type="checkbox"
+                        wire:model="batchRegenerateExisting"
+                        class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    >
+                    <span>
+                        <strong class="block text-slate-900">Regenerate ulang yang sudah ada</strong>
+                        Secara default transaksi yang sudah memiliki dokumen akan dilewati. Centang jika ingin membuat versi baru untuk semuanya.
+                    </span>
+                </label>
+
+                <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                    <x-ui.button variant="secondary" x-on:click="open = false">Batal</x-ui.button>
+                    <x-ui.button variant="primary" icon="files" wire:click="startBatchGenerate">
+                        Mulai Generate Semua
+                    </x-ui.button>
+                </div>
+            </div>
+        @elseif ($batchStage === 'running')
+            @php
+                $pct = $batchTotalCount > 0 ? min(100, (int) round(($batchProcessedCount / $batchTotalCount) * 100)) : 0;
+            @endphp
+            <div wire:poll.200ms="processBatchChunk" class="space-y-4 py-2">
+                <div class="flex items-center justify-between text-xs font-semibold text-slate-800">
+                    <span>Membuat dokumen {{ $batchProcessedCount }} dari {{ $batchTotalCount }}...</span>
+                    <span class="tabular-nums text-indigo-700">{{ $pct }}%</span>
+                </div>
+
+                <div class="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div class="h-full rounded-full bg-indigo-600 transition-all duration-200" style="width: {{ $pct }}%"></div>
+                </div>
+
+                <p class="text-[11px] text-slate-500">
+                    Mohon tunggu, sistem sedang menyusun BKP, Nota/Honor, foto, dan lampiran kustom secara berurutan.
+                </p>
+            </div>
+        @elseif ($batchStage === 'done')
+            <div class="space-y-4">
+                <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
+                    <p class="font-semibold">Proses Generate Semua selesai.</p>
+                    <p class="mt-0.5 text-emerald-800">
+                        Berhasil dibuat: <strong>{{ $batchGeneratedCount }}</strong> •
+                        Dilewati (sudah ada): <strong>{{ $batchSkippedCount }}</strong>
+                        @if ($batchFailedCount > 0)
+                            • Gagal: <strong class="text-rose-700">{{ $batchFailedCount }}</strong>
+                        @endif
+                    </p>
+                </div>
+
+                @if ($batchDownloadToken)
+                    <div class="space-y-2.5">
+                        <p class="text-xs font-semibold text-slate-800">Pilih Format Unduhan</p>
+
+                        <a
+                            href="{{ route('transaksi.batch.download', [$batchDownloadToken, 'format' => 'merged_pdf']) }}"
+                            class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-indigo-300 hover:bg-indigo-50/40"
+                        >
+                            <div>
+                                <p class="text-xs font-semibold text-slate-900">Satu PDF gabungan</p>
+                                <p class="mt-0.5 text-[11px] text-slate-500">
+                                    Seluruh BKP, Nota/Honor, foto, dan lampiran dari {{ $batchTotalCount }} transaksi digabung berurutan sesuai no. bukti.
+                                </p>
+                            </div>
+                            <x-ui.icon name="file-text" class="h-5 w-5 shrink-0 text-indigo-600" />
+                        </a>
+
+                        <a
+                            href="{{ route('transaksi.batch.download', [$batchDownloadToken, 'format' => 'zip_per_tx']) }}"
+                            class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-indigo-300 hover:bg-indigo-50/40"
+                        >
+                            <div>
+                                <p class="text-xs font-semibold text-slate-900">ZIP per transaksi</p>
+                                <p class="mt-0.5 text-[11px] text-slate-500">
+                                    Satu arsip ZIP berisi 1 PDF gabungan per No. Bukti (BPU).
+                                </p>
+                            </div>
+                            <x-ui.icon name="folder-archive" class="h-5 w-5 shrink-0 text-emerald-600" />
+                        </a>
+
+                        <a
+                            href="{{ route('transaksi.batch.download', [$batchDownloadToken, 'format' => 'zip_per_type']) }}"
+                            class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-indigo-300 hover:bg-indigo-50/40"
+                        >
+                            <div>
+                                <p class="text-xs font-semibold text-slate-900">ZIP per jenis dokumen</p>
+                                <p class="mt-0.5 text-[11px] text-slate-500">
+                                    Folder terpisah: <code>BKP/</code>, <code>Nota-Honor/</code>{{ $batchHasCustomAttachments ? ', dan Lampiran/' : '' }}.
+                                </p>
+                            </div>
+                            <x-ui.icon name="archive" class="h-5 w-5 shrink-0 text-amber-600" />
+                        </a>
+                    </div>
+                @endif
+
+                <div class="flex justify-end border-t border-slate-100 pt-3">
+                    <x-ui.button variant="secondary" x-on:click="open = false">Tutup</x-ui.button>
+                </div>
+            </div>
+        @endif
     </x-ui.modal>
 </div>

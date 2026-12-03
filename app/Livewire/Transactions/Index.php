@@ -6,11 +6,15 @@ use App\Models\DocumentGeneration;
 use App\Models\ImportBatch;
 use App\Models\Penyedia;
 use App\Models\Transaction;
+use App\Models\TransactionDocumentAttachment;
 use App\Services\InstitutionContext;
+use App\Services\TransactionBatchDocumentService;
 use App\Services\TransactionDocumentService;
 use App\Services\TransactionService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
@@ -64,7 +68,42 @@ class Index extends Component
 
     public string $generatePenyediaName = '';
 
+    public string $generateNotaStyle = 'kop_toko';
+
+    public bool $showGeneratePreview = false;
+
     public ?int $generatedDocumentId = null;
+
+    // FR-11: Modal Generate Semua + Pilihan Unduhan
+    public bool $showBatchModal = false;
+
+    public string $batchStage = 'confirm'; // 'confirm' | 'running' | 'done'
+
+    public bool $batchFromSelection = false;
+
+    public bool $batchRegenerateExisting = false;
+
+    /** @var list<int> */
+    public array $batchTargetIds = [];
+
+    /** @var list<int> */
+    public array $batchQueueIds = [];
+
+    public int $batchTotalCount = 0;
+
+    public int $batchAlreadyGeneratedCount = 0;
+
+    public int $batchProcessedCount = 0;
+
+    public int $batchGeneratedCount = 0;
+
+    public int $batchSkippedCount = 0;
+
+    public int $batchFailedCount = 0;
+
+    public bool $batchHasCustomAttachments = false;
+
+    public ?string $batchDownloadToken = null;
 
     public function mount(InstitutionContext $context): void
     {
@@ -216,15 +255,23 @@ class Index extends Component
 
         $latestGeneration = $transaction->documentGenerations->first();
         $branch = $documentService->resolveBranch($transaction);
+        $config = $documentService->resolveConfiguration($transaction);
 
         $this->resetValidation();
         $this->generateTxId = $transaction->id;
         $this->generateBranchType = $branch['tipe'];
         $this->generateBranchLabel = $branch['label'];
-        $this->generateDocNumber = $branch['default_doc_number'];
+        $this->generateDocNumber = $latestGeneration?->doc_number ?: $branch['default_doc_number'];
         $this->generatePenyediaName = $transaction->penyedia?->nama ?? '-';
+        $this->generateNotaStyle = $latestGeneration?->nota_style ?: (string) ($config['nota_style'] ?? 'kop_toko');
+        $this->showGeneratePreview = false;
         $this->generatedDocumentId = $latestGeneration?->id;
         $this->showGenerateModal = true;
+    }
+
+    public function toggleGeneratePreview(): void
+    {
+        $this->showGeneratePreview = ! $this->showGeneratePreview;
     }
 
     public function generateDocument(TransactionDocumentService $documentService): void
@@ -235,13 +282,17 @@ class Index extends Component
 
         $validated = $this->validate([
             'generateDocNumber' => ['nullable', 'string', 'max:255'],
+            'generateNotaStyle' => ['required', Rule::in(TransactionDocumentService::NOTA_STYLES)],
         ]);
 
         $transaction = Transaction::query()
             ->where('institution_id', $this->activeInstitutionId)
             ->findOrFail($this->generateTxId);
 
-        $generation = $documentService->generatePdf($transaction, $validated['generateDocNumber'] ?? null);
+        $generation = $documentService->generatePdf($transaction, $validated['generateDocNumber'] ?? null, [
+            'variant' => TransactionDocumentService::VARIANT_PAKET,
+            'nota_style' => $validated['generateNotaStyle'],
+        ]);
         $this->generatedDocumentId = $generation->id;
 
         $this->dispatch('toast', message: 'Dokumen '.$this->generateBranchLabel.' berhasil digenerate.', type: 'success');
@@ -273,6 +324,143 @@ class Index extends Component
         $this->selectPage = false;
 
         $this->dispatch('toast', message: "{$count} transaksi dikembalikan ke data asli ARKAS.", type: 'success');
+    }
+
+    /**
+     * FR-11: Buka konfirmasi & opsi Generate Semua berdasarkan baris tercentang atau seluruh hasil filter.
+     */
+    public function openBatchGenerateModal(): void
+    {
+        if ($this->activeInstitutionId === null) {
+            return;
+        }
+
+        if ($this->selectedIds !== []) {
+            $ids = Transaction::query()
+                ->where('institution_id', $this->activeInstitutionId)
+                ->whereIn('id', $this->selectedIds)
+                ->orderByRaw('CASE WHEN receipt_prefix IS NULL OR receipt_prefix = "" THEN 1 ELSE 0 END ASC')
+                ->orderBy('receipt_prefix')
+                ->orderBy('receipt_num')
+                ->orderBy('id')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $this->batchFromSelection = true;
+        } else {
+            $ids = $this->baseQuery()
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $this->batchFromSelection = false;
+        }
+
+        if ($ids === []) {
+            $this->dispatch('toast', message: 'Tidak ada transaksi yang memenuhi filter saat ini.', type: 'error');
+
+            return;
+        }
+
+        $this->batchTargetIds = $ids;
+        $this->batchQueueIds = [];
+        $this->batchTotalCount = count($ids);
+        $this->batchAlreadyGeneratedCount = Transaction::query()
+            ->where('institution_id', $this->activeInstitutionId)
+            ->whereIn('id', $ids)
+            ->whereHas('documentGenerations')
+            ->count();
+        $this->batchHasCustomAttachments = TransactionDocumentAttachment::query()
+            ->whereIn('transaction_id', $ids)
+            ->exists();
+        $this->batchProcessedCount = 0;
+        $this->batchGeneratedCount = 0;
+        $this->batchSkippedCount = 0;
+        $this->batchFailedCount = 0;
+        $this->batchDownloadToken = null;
+        $this->batchStage = 'confirm';
+        $this->showBatchModal = true;
+    }
+
+    public function startBatchGenerate(): void
+    {
+        if ($this->activeInstitutionId === null || $this->batchTargetIds === []) {
+            return;
+        }
+
+        $this->batchQueueIds = $this->batchTargetIds;
+        $this->batchProcessedCount = 0;
+        $this->batchGeneratedCount = 0;
+        $this->batchSkippedCount = 0;
+        $this->batchFailedCount = 0;
+        $this->batchDownloadToken = null;
+        $this->batchStage = 'running';
+    }
+
+    public function processBatchChunk(TransactionBatchDocumentService $batchService, int $chunkSize = 3): void
+    {
+        if ($this->activeInstitutionId === null || $this->batchStage !== 'running') {
+            return;
+        }
+
+        $slice = array_slice($this->batchQueueIds, 0, max(1, $chunkSize));
+        $this->batchQueueIds = array_slice($this->batchQueueIds, max(1, $chunkSize));
+
+        if ($slice !== []) {
+            $transactions = Transaction::query()
+                ->with(['institution.setting', 'penyedia.notaTemplate', 'items', 'attachments', 'documentAttachments.template'])
+                ->where('institution_id', $this->activeInstitutionId)
+                ->whereIn('id', $slice)
+                ->get()
+                ->keyBy('id');
+
+            foreach ($slice as $txId) {
+                $tx = $transactions->get($txId);
+                if ($tx === null) {
+                    $this->batchFailedCount++;
+                    $this->batchProcessedCount++;
+
+                    continue;
+                }
+
+                $result = $batchService->processTransaction($tx, $this->batchRegenerateExisting);
+                match ($result['status']) {
+                    'generated' => $this->batchGeneratedCount++,
+                    'skipped' => $this->batchSkippedCount++,
+                    default => $this->batchFailedCount++,
+                };
+                $this->batchProcessedCount++;
+            }
+        }
+
+        if ($this->batchQueueIds === []) {
+            $this->finalizeBatchGenerate();
+        }
+    }
+
+    public function generateAllNow(TransactionBatchDocumentService $batchService): void
+    {
+        $this->startBatchGenerate();
+
+        while ($this->batchStage === 'running' && $this->batchQueueIds !== []) {
+            $this->processBatchChunk($batchService, 10);
+        }
+    }
+
+    private function finalizeBatchGenerate(): void
+    {
+        $token = Str::uuid()->toString();
+        session()->put("doc_batch_{$token}", [
+            'institution_id' => $this->activeInstitutionId,
+            'transaction_ids' => $this->batchTargetIds,
+        ]);
+
+        $this->batchHasCustomAttachments = TransactionDocumentAttachment::query()
+            ->whereIn('transaction_id', $this->batchTargetIds)
+            ->exists();
+        $this->batchDownloadToken = $token;
+        $this->batchStage = 'done';
+
+        $this->dispatch('toast', message: "Proses selesai: {$this->batchGeneratedCount} digenerate, {$this->batchSkippedCount} dilewati.", type: 'success');
     }
 
     private function resetSelectionAndPage(): void
@@ -342,7 +530,7 @@ class Index extends Component
         return $query;
     }
 
-    public function render(): View
+    public function render(TransactionDocumentService $documentService): View
     {
         $query = $this->baseQuery();
         $transactions = $query->paginate($this->resolvePerPage($query));
@@ -402,6 +590,21 @@ class Index extends Component
             ? DocumentGeneration::query()->find($this->generatedDocumentId)
             : null;
 
+        $generatePreviewHtml = null;
+        if ($this->showGenerateModal && $this->showGeneratePreview && $this->generateTxId !== null && $this->activeInstitutionId !== null) {
+            $previewTx = Transaction::query()
+                ->with(['institution.setting', 'penyedia', 'items', 'attachments'])
+                ->where('institution_id', $this->activeInstitutionId)
+                ->find($this->generateTxId);
+
+            if ($previewTx !== null) {
+                $generatePreviewHtml = $documentService->renderPreviewHtml($previewTx, $this->generateDocNumber, [
+                    'variant' => TransactionDocumentService::VARIANT_PAKET,
+                    'nota_style' => $this->generateNotaStyle,
+                ]);
+            }
+        }
+
         return view('livewire.transactions.index', [
             'transactions' => $transactions,
             'penyediaFilterOptions' => $penyediaFilterOptions,
@@ -409,6 +612,7 @@ class Index extends Component
             'needsReviewCount' => $needsReviewCount,
             'years' => $years,
             'generatedDocument' => $generatedDocument,
+            'generatePreviewHtml' => $generatePreviewHtml,
         ])->layoutData([
             'title' => 'Transaksi',
             'subtitle' => 'Daftar transaksi BKP, pemilihan cepat penyedia, dan pembuatan dokumen Nota/Honor.',

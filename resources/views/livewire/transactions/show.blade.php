@@ -69,7 +69,7 @@
                 $tabs = [
                     'bkp' => ['label' => 'Informasi BKP', 'icon' => 'file-spreadsheet'],
                     'items' => ['label' => 'Rincian Barang ('.$transaction->items->count().')', 'icon' => 'list-ordered'],
-                    'photos' => ['label' => 'Foto ('.$transaction->attachments->count().')', 'icon' => 'camera'],
+                    'photos' => ['label' => 'Foto dan Lampiran ('.($transaction->attachments->count() + $transaction->documentAttachments->count()).')', 'icon' => 'camera'],
                 ];
             @endphp
 
@@ -351,6 +351,77 @@
                         @endforeach
                     </div>
                 @endif
+
+                {{-- FR-12: Section Lampiran Dokumen Kustom (BAST dll.) --}}
+                <div class="border-t border-slate-200 pt-6 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-semibold text-slate-900">Lampiran Dokumen</h3>
+                            <p class="text-xs text-slate-500">
+                                Buat dokumen tambahan dari template kustom (mis. BAST). Otomatis ikut tergabung saat Generate Dokumen &amp; Generate Semua.
+                            </p>
+                        </div>
+
+                        <x-ui.button variant="primary" size="sm" icon="plus" wire:click="openAddCustomAttachmentModal">
+                            + Tambah Lampiran Dokumen
+                        </x-ui.button>
+                    </div>
+
+                    @if ($transaction->documentAttachments->isEmpty())
+                        <x-ui.empty-state
+                            compact
+                            icon="file-plus"
+                            title="Belum ada lampiran dokumen kustom"
+                            description="Tambahkan BAST atau dokumen pendukung kustom lain jika transaksi ini memerlukannya."
+                        />
+                    @else
+                        <div class="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white">
+                            @foreach ($transaction->documentAttachments as $docAtt)
+                                <div wire:key="doc-att-{{ $docAtt->id }}" class="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                                    <div>
+                                        <p class="text-xs font-semibold text-slate-900">
+                                            {{ $docAtt->template?->template_name ?? $docAtt->title }}
+                                        </p>
+                                        <p class="mt-0.5 text-[11px] text-slate-500">
+                                            Dibuat: {{ \App\Support\Format::tanggal($docAtt->created_at) }}
+                                            {{ $docAtt->created_at?->timezone('Asia/Jakarta')->format('H:i') }} WIB
+                                        </p>
+                                    </div>
+
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <x-ui.button
+                                            href="{{ route('transaksi.document-attachments.show', [$transaction, $docAtt]) }}"
+                                            target="_blank"
+                                            variant="secondary"
+                                            size="xs"
+                                            icon="eye"
+                                        >
+                                            Lihat
+                                        </x-ui.button>
+                                        <x-ui.button
+                                            href="{{ route('transaksi.document-attachments.show', [$transaction, $docAtt, 'download' => 1]) }}"
+                                            variant="secondary"
+                                            size="xs"
+                                            icon="download"
+                                        >
+                                            Unduh
+                                        </x-ui.button>
+                                        <x-ui.button
+                                            variant="ghost"
+                                            size="xs"
+                                            icon="trash-2"
+                                            class="text-rose-600 hover:bg-rose-50"
+                                            wire:click="deleteCustomAttachment({{ $docAtt->id }})"
+                                            wire:confirm="Hapus lampiran dokumen ini?"
+                                        >
+                                            Hapus
+                                        </x-ui.button>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
             </div>
         @endif
     </div>
@@ -394,45 +465,100 @@
         wire:model="showGenerateModal"
         :title="$generatedDocument ? 'Detail Dokumen Transaksi' : 'Generate Dokumen Transaksi'"
         :subtitle="$branchInfo['label']"
-        maxWidth="md"
+        :maxWidth="$showGeneratePreview ? '3xl' : 'lg'"
     >
         <form wire:submit="generateDocument" class="space-y-4">
-            <x-ui.input
-                wire:model="generateDocNumber"
-                name="generateDocNumber"
-                :label="$branchInfo['tipe'] === 'perorangan' ? 'No. Tanda Terima Honor (Default = No. Bukti)' : 'No. Nota (Default = No. Bukti)'"
-                hint="Terisi otomatis dari nomor bukti transaksi dan dapat diubah."
-            />
+            <div class="grid grid-cols-1 gap-3 {{ $branchInfo['tipe'] === 'perorangan' ? '' : 'sm:grid-cols-2' }}">
+                <x-ui.input
+                    wire:model="generateDocNumber"
+                    name="generateDocNumber"
+                    :label="$branchInfo['tipe'] === 'perorangan' ? 'No. Tanda Terima Honor (Default = No. Bukti)' : 'No. Nota (Default = No. Bukti)'"
+                    hint="Terisi otomatis dari nomor bukti dan dapat diubah."
+                />
 
-            @if ($generatedDocument)
-                <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
-                    <p class="font-semibold">Dokumen PDF sudah tersedia untuk diunduh.</p>
-                    @if ($generatedDocument->generated_at)
-                        <p class="mt-0.5 text-[11px] text-emerald-700">
-                            Terakhir digenerate: {{ $generatedDocument->generated_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB
-                        </p>
-                    @endif
+                @if ($branchInfo['tipe'] !== 'perorangan')
+                    <x-ui.select
+                        wire:model="generateNotaStyle"
+                        name="generateNotaStyle"
+                        label="Gaya Template Nota"
+                        :options="[
+                            'sederhana' => 'Nota Sederhana',
+                            'kop_toko' => 'Nota dengan Kop Toko',
+                            'identitas_penyedia' => 'Identitas Penyedia Lengkap',
+                        ]"
+                    />
+                @endif
+            </div>
+
+            @if ($showGeneratePreview && $generatePreviewHtml)
+                <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                    <iframe title="Pratinjau Dokumen PDF" srcdoc="{{ $generatePreviewHtml }}" class="h-80 w-full border-0"></iframe>
                 </div>
             @endif
 
-            <div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
-                <x-ui.button variant="secondary" x-on:click="open = false">Tutup</x-ui.button>
-                <x-ui.button
-                    type="submit"
-                    :variant="$generatedDocument ? 'secondary' : 'primary'"
-                    :icon="$generatedDocument ? 'refresh-cw' : 'file-check-2'"
-                >
-                    {{ $generatedDocument ? 'Generate Ulang' : 'Generate PDF' }}
+            @if ($generatedDocument)
+                <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 space-y-2">
+                    <div>
+                        <p class="font-semibold">Dokumen PDF sudah tersedia untuk diunduh.</p>
+                        @if ($generatedDocument->generated_at)
+                            <p class="mt-0.5 text-[11px] text-emerald-700">
+                                Terakhir digenerate: {{ $generatedDocument->generated_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB
+                            </p>
+                        @endif
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'bkp']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="file-text"
+                        >
+                            BKP Saja
+                        </x-ui.button>
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'nota']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="receipt"
+                        >
+                            {{ $branchInfo['tipe'] === 'perorangan' ? 'Honor Saja' : 'Nota Saja' }}
+                        </x-ui.button>
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'zip']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="archive"
+                        >
+                            ZIP (PDF + Foto)
+                        </x-ui.button>
+                    </div>
+                </div>
+            @endif
+
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <x-ui.button type="button" variant="ghost" size="sm" icon="eye" wire:click="toggleGeneratePreview">
+                    {{ $showGeneratePreview ? 'Tutup Pratinjau' : 'Pratinjau' }}
                 </x-ui.button>
-                @if ($generatedDocument)
+
+                <div class="flex flex-wrap justify-end gap-2">
+                    <x-ui.button variant="secondary" x-on:click="open = false">Tutup</x-ui.button>
                     <x-ui.button
-                        href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument]) }}"
-                        variant="success"
-                        icon="download"
+                        type="submit"
+                        :variant="$generatedDocument ? 'secondary' : 'primary'"
+                        :icon="$generatedDocument ? 'refresh-cw' : 'file-check-2'"
                     >
-                        Download
+                        {{ $generatedDocument ? 'Generate Ulang' : 'Generate PDF' }}
                     </x-ui.button>
-                @endif
+                    @if ($generatedDocument)
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument]) }}"
+                            variant="success"
+                            icon="download"
+                        >
+                            Download
+                        </x-ui.button>
+                    @endif
+                </div>
             </div>
         </form>
     </x-ui.modal>
@@ -461,6 +587,75 @@
                 <x-ui.button type="submit" variant="primary" icon="save">Simpan Barang</x-ui.button>
             </div>
         </form>
+    </x-ui.modal>
+
+    {{-- Modal Tambah Lampiran Dokumen Kustom (FR-12) --}}
+    <x-ui.modal
+        wire:model="showCustomAttachmentModal"
+        title="Tambah Lampiran Dokumen"
+        maxWidth="lg"
+    >
+        @if ($customTemplates->isEmpty())
+            <div class="space-y-3 py-2 text-xs text-slate-600">
+                <p>Belum ada template dokumen kustom untuk lembaga ini.</p>
+                <x-ui.button href="{{ route('dokumen.index') }}" variant="primary" size="sm" icon="plus">
+                    Buat Template Kustom di Menu Dokumen
+                </x-ui.button>
+            </div>
+        @else
+            <form wire:submit="saveCustomAttachment" class="space-y-4">
+                <x-ui.select
+                    wire:model.live="customAttachmentTemplateId"
+                    name="customAttachmentTemplateId"
+                    label="Pilih Template Dokumen"
+                    placeholder="— Pilih Template —"
+                    :options="$customTemplates->pluck('template_name', 'id')->all()"
+                    required
+                />
+
+                @if ($selectedCustomTemplate && !empty($selectedCustomTemplate->field_schema))
+                    <div class="space-y-3 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4">
+                        @foreach ($selectedCustomTemplate->field_schema as $field)
+                            @php
+                                $fKey = $field['key'] ?? '';
+                                $fLabel = $field['label'] ?? $fKey;
+                                $fType = $field['type'] ?? 'text';
+                                $fRequired = ! empty($field['required']);
+                            @endphp
+                            @if ($fType === 'textarea')
+                                <div>
+                                    <label class="mb-1.5 block text-xs font-medium text-slate-700">
+                                        {{ $fLabel }} @if ($fRequired)<span class="text-rose-500">*</span>@endif
+                                    </label>
+                                    <textarea
+                                        wire:model="customAttachmentData.{{ $fKey }}"
+                                        rows="3"
+                                        @required($fRequired)
+                                        class="block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                                    ></textarea>
+                                    @error("customAttachmentData.{$fKey}")
+                                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            @else
+                                <x-ui.input
+                                    wire:model="customAttachmentData.{{ $fKey }}"
+                                    name="customAttachmentData.{{ $fKey }}"
+                                    type="{{ $fType === 'date' ? 'date' : ($fType === 'number' ? 'number' : 'text') }}"
+                                    :label="$fLabel"
+                                    :required="$fRequired"
+                                />
+                            @endif
+                        @endforeach
+                    </div>
+                @endif
+
+                <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                    <x-ui.button variant="secondary" x-on:click="open = false">Batal</x-ui.button>
+                    <x-ui.button type="submit" variant="primary" icon="file-check-2">Generate &amp; Lampirkan</x-ui.button>
+                </div>
+            </form>
+        @endif
     </x-ui.modal>
 
     {{-- Modal Preview Foto --}}

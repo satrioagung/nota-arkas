@@ -64,9 +64,11 @@ class InstitutionService
             );
 
             $setting->update([
-                'letterhead_path' => $data['letterhead_path'] ?? $setting->letterhead_path,
-                'stamp_path' => $data['stamp_path'] ?? $setting->stamp_path,
-                'signature_path' => $data['signature_path'] ?? $setting->signature_path,
+                'letterhead_path' => array_key_exists('letterhead_path', $data) ? $data['letterhead_path'] : $setting->letterhead_path,
+                'logo_path' => array_key_exists('logo_path', $data) ? $data['logo_path'] : $setting->logo_path,
+                'stamp_path' => array_key_exists('stamp_path', $data) ? $data['stamp_path'] : $setting->stamp_path,
+                'signature_path' => array_key_exists('signature_path', $data) ? $data['signature_path'] : $setting->signature_path,
+                'treasurer_signature_path' => array_key_exists('treasurer_signature_path', $data) ? $data['treasurer_signature_path'] : $setting->treasurer_signature_path,
                 'paper_size' => $data['paper_size'] ?? $setting->paper_size,
                 'paper_orientation' => $data['paper_orientation'] ?? $setting->paper_orientation,
                 'document_settings' => $mergedDocumentSettings,
@@ -99,13 +101,25 @@ class InstitutionService
     /**
      * @return array<string, mixed>
      */
-    private function defaultDocumentSettings(): array
+    public function defaultDocumentSettings(): array
     {
         return [
             'city' => null,
             'show_nip' => true,
             'show_stamp' => false,
+            'show_signatures' => true,
+            'show_store_stamp' => true,
             'footer_text' => null,
+            'letterhead_mode' => 'auto',
+            'letterhead_text' => null,
+            'font_family' => 'dejavusans',
+            'font_size' => 10,
+            'kop_position' => 'center',
+            'stamp_position' => 'left',
+            'signature_position' => 'split',
+            'element_spacing' => 'normal',
+            'nota_style' => 'kop_toko',
+            'photo_orientation' => 'portrait',
             'margins' => [
                 'top' => 15,
                 'right' => 15,
@@ -123,26 +137,52 @@ class InstitutionService
         return [
             [
                 'document_type' => 'bkp',
-                'template_name' => 'Template BKP Standar',
-                'configuration' => ['show_letterhead' => true, 'show_signatures' => true],
+                'template_name' => 'BKP (Bukti Kas Pengeluaran)',
+                'is_built_in' => true,
+                'field_schema' => null,
+                'configuration' => [
+                    'show_letterhead' => true,
+                    'show_signatures' => true,
+                    'show_stamp' => false,
+                    'show_nip' => true,
+                ],
                 'is_default' => true,
             ],
             [
                 'document_type' => 'nota',
-                'template_name' => 'Template Nota Pembelian Standar',
-                'configuration' => ['show_items' => true, 'show_tax' => true],
+                'template_name' => 'Nota Pembelian',
+                'is_built_in' => true,
+                'field_schema' => null,
+                'configuration' => [
+                    'nota_style' => 'kop_toko',
+                    'show_store_stamp' => true,
+                    'show_items' => true,
+                    'show_tax' => true,
+                ],
                 'is_default' => true,
             ],
             [
                 'document_type' => 'honor',
-                'template_name' => 'Template Tanda Terima Honor / Gaji',
-                'configuration' => ['show_nip' => true, 'show_terbilang' => true],
+                'template_name' => 'Tanda Terima Honor',
+                'is_built_in' => true,
+                'field_schema' => null,
+                'configuration' => [
+                    'show_nip' => true,
+                    'show_terbilang' => true,
+                    'show_stamp' => false,
+                ],
                 'is_default' => true,
             ],
             [
                 'document_type' => 'paket',
                 'template_name' => 'Paket Lengkap BKP + Nota + Dokumentasi',
-                'configuration' => ['include_bkp' => true, 'include_nota' => true, 'include_photos' => true],
+                'is_built_in' => true,
+                'field_schema' => null,
+                'configuration' => [
+                    'include_bkp' => true,
+                    'include_nota' => true,
+                    'include_photos' => true,
+                ],
                 'is_default' => true,
             ],
         ];
