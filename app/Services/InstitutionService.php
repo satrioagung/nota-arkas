@@ -134,6 +134,12 @@ class InstitutionService
                 'is_default' => true,
             ],
             [
+                'document_type' => 'honor',
+                'template_name' => 'Template Tanda Terima Honor / Gaji',
+                'configuration' => ['show_nip' => true, 'show_terbilang' => true],
+                'is_default' => true,
+            ],
+            [
                 'document_type' => 'paket',
                 'template_name' => 'Paket Lengkap BKP + Nota + Dokumentasi',
                 'configuration' => ['include_bkp' => true, 'include_nota' => true, 'include_photos' => true],

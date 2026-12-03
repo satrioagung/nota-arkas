@@ -19,4 +19,11 @@ class FormatTest extends TestCase
         $this->assertSame('-', Format::tanggal(null));
         $this->assertSame('17/03/2022', Format::tanggal('2022-03-17'));
     }
+
+    public function test_formats_terbilang_correctly(): void
+    {
+        $this->assertSame('nol rupiah', Format::terbilang(0));
+        $this->assertSame('empat ratus ribu rupiah', Format::terbilang(400000));
+        $this->assertSame('satu juta dua ratus lima puluh ribu rupiah', Format::terbilang(1250000));
+    }
 }

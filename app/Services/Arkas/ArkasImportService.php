@@ -4,9 +4,9 @@ namespace App\Services\Arkas;
 
 use App\Models\ImportBatch;
 use App\Models\Institution;
-use App\Models\Store;
-use App\Models\Supplier;
+use App\Models\Penyedia;
 use App\Models\Transaction;
+use App\Models\TransactionItem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -108,15 +108,16 @@ class ArkasImportService
             $originalFilename
         );
 
-        $mappable = $mapped['mappable'];
+        $headers = $this->reader->groupIntoHeaders($mapped['mappable']);
         $unmappedCount = count($mapped['unmapped']);
-        $totalRecords = count($mappable) + $unmappedCount;
+        $totalRecords = count($headers) + $unmappedCount;
 
         Log::info('ARKAS import dimulai', [
             'institution_id' => $institution->id,
             'filename' => $originalFilename,
             'academic_year' => $academicYear,
-            'total_records' => $totalRecords,
+            'total_headers' => $totalRecords,
+            'total_items' => count($mapped['mappable']),
             'unmapped_records' => $unmappedCount,
         ]);
 
@@ -126,7 +127,7 @@ class ArkasImportService
                 $originalFilename,
                 $sourceHash,
                 $academicYear,
-                $mappable,
+                $headers,
                 $unmappedCount,
                 $totalRecords,
             ): ImportBatch {
@@ -148,82 +149,86 @@ class ArkasImportService
                     ->pluck('id', 'source_transaction_id')
                     ->all();
 
-                $storeCache = Store::query()
-                    ->where('institution_id', $institution->id)
-                    ->get()
-                    ->keyBy(fn (Store $store) => $this->normalizeName($store->name))
+                $existingItemIds = TransactionItem::query()
+                    ->whereHas('transaction', fn ($q) => $q->where('institution_id', $institution->id))
+                    ->whereNotNull('source_item_id')
+                    ->pluck('id', 'source_item_id')
                     ->all();
 
-                $supplierCache = Supplier::query()
+                $penyediaCache = Penyedia::query()
                     ->where('institution_id', $institution->id)
                     ->get()
-                    ->keyBy(fn (Supplier $supplier) => $this->normalizeName($supplier->name))
+                    ->keyBy(fn (Penyedia $p) => $this->normalizeName($p->nama))
                     ->all();
 
                 $importedCount = 0;
                 $skippedCount = $unmappedCount;
 
-                foreach ($mappable as $row) {
-                    $sourceTxId = $row['source_transaction_id'];
+                foreach ($headers as $header) {
+                    $headerSourceTxId = $header['source_transaction_id'];
+                    $alreadyImported = isset($existingSourceIds[$headerSourceTxId]);
 
-                    if (isset($existingSourceIds[$sourceTxId])) {
+                    if (! $alreadyImported) {
+                        foreach ($header['kas_umum_ids'] as $kasUmumId) {
+                            if (isset($existingItemIds[$kasUmumId])) {
+                                $alreadyImported = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if ($alreadyImported) {
                         $skippedCount++;
 
                         continue;
                     }
 
-                    $storeId = null;
-                    $supplierId = null;
+                    $penyediaId = null;
 
-                    if ($row['store'] !== null) {
-                        $storeInfo = $row['store'];
+                    if ($header['store'] !== null) {
+                        $storeInfo = $header['store'];
                         $cacheKey = $this->normalizeName($storeInfo['name']);
 
-                        if (! isset($storeCache[$cacheKey])) {
-                            $storeCache[$cacheKey] = Store::query()->create([
+                        if (! isset($penyediaCache[$cacheKey])) {
+                            $penyediaCache[$cacheKey] = Penyedia::query()->create([
                                 'institution_id' => $institution->id,
-                                'name' => $storeInfo['name'],
+                                'tipe' => Penyedia::TIPE_TOKO,
+                                'nama' => $storeInfo['name'],
+                                'deskripsi' => $storeInfo['is_badan_usaha'] ? 'Badan Usaha' : null,
+                                'hp' => $storeInfo['phone'],
                                 'address' => $storeInfo['address'],
-                                'phone' => $storeInfo['phone'],
                                 'npwp' => $storeInfo['npwp'],
                             ]);
                         }
-                        $storeId = $storeCache[$cacheKey]->id;
-
-                        if ($storeInfo['is_badan_usaha'] || $storeInfo['npwp'] !== null) {
-                            if (! isset($supplierCache[$cacheKey])) {
-                                $supplierCache[$cacheKey] = Supplier::query()->create([
-                                    'institution_id' => $institution->id,
-                                    'name' => $storeInfo['name'],
-                                    'address' => $storeInfo['address'],
-                                    'phone' => $storeInfo['phone'],
-                                    'npwp' => $storeInfo['npwp'],
-                                    'business_type' => $storeInfo['is_badan_usaha'] ? 'Badan Usaha' : 'Perorangan',
-                                ]);
-                            }
-                            $supplierId = $supplierCache[$cacheKey]->id;
-                        }
+                        $penyediaId = $penyediaCache[$cacheKey]->id;
                     }
 
                     $transaction = Transaction::query()->create([
                         'institution_id' => $institution->id,
                         'import_batch_id' => $batch->id,
-                        'source_transaction_id' => $sourceTxId,
-                        'source_note_id' => $row['source_note_id'],
-                        'source_snapshot' => $row['source_snapshot'],
-                        'transaction_date' => $row['transaction_date'],
-                        'receipt_number' => $row['receipt_number'],
-                        'description' => $row['description'],
-                        'amount' => $row['amount'],
-                        'store_id' => $storeId,
-                        'supplier_id' => $supplierId,
+                        'academic_year' => $header['academic_year'],
+                        'source_transaction_id' => $headerSourceTxId,
+                        'source_note_id' => $header['source_note_id'],
+                        'source_snapshot' => $header['source_snapshot'],
+                        'transaction_date' => $header['transaction_date'],
+                        'receipt_number' => $header['receipt_number'],
+                        'no_nota' => $header['no_nota'],
+                        'description' => $header['description'],
+                        'amount' => $header['amount'],
+                        'penyedia_id' => $penyediaId,
+                        'butuh_review_penyedia' => false,
                         'manual_data' => null,
-                        'status' => $row['has_nota'] ? 'imported' : 'no_nota',
+                        'status' => $header['has_nota'] ? 'imported' : 'no_nota',
                     ]);
 
-                    $transaction->items()->create($row['item']);
+                    foreach ($header['items'] as $itemData) {
+                        $transaction->items()->create($itemData);
+                        if (! empty($itemData['source_item_id'])) {
+                            $existingItemIds[$itemData['source_item_id']] = true;
+                        }
+                    }
 
-                    $existingSourceIds[$sourceTxId] = $transaction->id;
+                    $existingSourceIds[$headerSourceTxId] = $transaction->id;
                     $importedCount++;
                 }
 

@@ -8,8 +8,7 @@ use App\Livewire\Institutions\Index as InstitutionsIndex;
 use App\Models\DocumentGeneration;
 use App\Models\ImportBatch;
 use App\Models\Institution;
-use App\Models\Store;
-use App\Models\Supplier;
+use App\Models\Penyedia;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\InstitutionContext;
@@ -46,7 +45,7 @@ class MultiInstitutionTest extends TestCase
         $this->assertNotNull($institution->setting);
         $this->assertSame('A4', $institution->setting->paper_size);
         $this->assertSame('portrait', $institution->setting->paper_orientation);
-        $this->assertCount(3, $institution->documentTemplates);
+        $this->assertCount(4, $institution->documentTemplates);
         $this->assertSame($institution->id, $context->id());
     }
 
@@ -100,15 +99,11 @@ class MultiInstitutionTest extends TestCase
             'imported_at' => now(),
         ]);
 
-        $store = Store::query()->create([
+        $penyedia = Penyedia::query()->create([
             'institution_id' => $institution->id,
-            'name' => 'Toko Bangunan Sugeng',
-        ]);
-
-        $supplier = Supplier::query()->create([
-            'institution_id' => $institution->id,
-            'name' => 'CV Mitra Pendidikan',
-            'business_type' => 'Badan Usaha',
+            'tipe' => Penyedia::TIPE_TOKO,
+            'nama' => 'Toko Bangunan Sugeng',
+            'deskripsi' => 'Badan Usaha',
         ]);
 
         $transaction = Transaction::query()->create([
@@ -121,8 +116,7 @@ class MultiInstitutionTest extends TestCase
             'receipt_number' => 'BPU01',
             'description' => 'Pembelian Semen 3 Sak',
             'amount' => 240000,
-            'store_id' => $store->id,
-            'supplier_id' => $supplier->id,
+            'penyedia_id' => $penyedia->id,
             'manual_data' => ['catatan' => 'Sesuai nota'],
             'status' => 'verified',
         ]);
@@ -155,8 +149,7 @@ class MultiInstitutionTest extends TestCase
 
         $this->assertSame($institution->id, $transaction->institution->id);
         $this->assertSame($batch->id, $transaction->importBatch->id);
-        $this->assertSame($store->id, $transaction->store->id);
-        $this->assertSame($supplier->id, $transaction->supplier->id);
+        $this->assertSame($penyedia->id, $transaction->penyedia->id);
         $this->assertCount(1, $transaction->items);
         $this->assertCount(1, $transaction->attachments);
         $this->assertCount(1, $transaction->documentGenerations);
