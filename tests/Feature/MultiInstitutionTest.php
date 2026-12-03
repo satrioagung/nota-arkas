@@ -45,7 +45,7 @@ class MultiInstitutionTest extends TestCase
         $this->assertNotNull($institution->setting);
         $this->assertSame('A4', $institution->setting->paper_size);
         $this->assertSame('portrait', $institution->setting->paper_orientation);
-        $this->assertCount(4, $institution->documentTemplates);
+        $this->assertCount(5, $institution->documentTemplates);
         $this->assertSame($institution->id, $context->id());
     }
 

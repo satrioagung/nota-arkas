@@ -19,7 +19,11 @@ class ImportBatch extends Model
         'academic_year',
         'total_records',
         'imported_records',
+        'updated_records',
         'skipped_records',
+        'conflict_records',
+        'missing_records',
+        'sync_summary',
         'status',
         'imported_at',
     ];
@@ -30,7 +34,11 @@ class ImportBatch extends Model
             'academic_year' => 'integer',
             'total_records' => 'integer',
             'imported_records' => 'integer',
+            'updated_records' => 'integer',
             'skipped_records' => 'integer',
+            'conflict_records' => 'integer',
+            'missing_records' => 'integer',
+            'sync_summary' => 'array',
             'imported_at' => 'datetime',
         ];
     }

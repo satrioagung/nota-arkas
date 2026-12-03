@@ -8,13 +8,22 @@
                         <x-ui.icon name="check-circle-2" class="h-4 w-4" />
                     </div>
                     <div>
-                        <p class="font-semibold">Impor Database ARKAS Berhasil</p>
+                        <p class="font-semibold">
+                            {{ !empty($lastImportSummary['is_sync']) ? 'Sinkronisasi Database ARKAS Berhasil' : 'Impor Database ARKAS Berhasil' }}
+                        </p>
                         <p class="mt-0.5 text-xs text-emerald-800">
                             File <span class="font-medium">{{ $lastImportSummary['filename'] }}</span> ke
                             <span class="font-medium">{{ $lastImportSummary['institution_name'] }}</span>
                             ({{ $lastImportSummary['academic_year'] ? 'Tahun Anggaran '.$lastImportSummary['academic_year'] : 'Semua Tahun' }}):
-                            <span class="font-semibold">{{ $lastImportSummary['imported_records'] }}</span> transaksi baru disimpan,
-                            <span class="font-semibold">{{ $lastImportSummary['skipped_records'] }}</span> dilewati (duplikat / tidak terpetakan).
+                            <span class="font-semibold">{{ $lastImportSummary['imported_records'] }}</span> transaksi baru,
+                            @if (!empty($lastImportSummary['is_sync']))
+                                <span class="font-semibold">{{ $lastImportSummary['updated_records'] ?? 0 }}</span> diperbarui,
+                                <span class="font-semibold">{{ $lastImportSummary['unchanged_records'] ?? 0 }}</span> tidak berubah,
+                                <span class="font-semibold">{{ $lastImportSummary['conflict_records'] ?? 0 }}</span> konflik,
+                                <span class="font-semibold">{{ $lastImportSummary['missing_records'] ?? 0 }}</span> hilang dari sumber.
+                            @else
+                                <span class="font-semibold">{{ $lastImportSummary['skipped_records'] }}</span> dilewati (duplikat / tidak terpetakan).
+                            @endif
                         </p>
                     </div>
                 </div>
@@ -322,6 +331,89 @@
                     />
                 </div>
 
+                {{-- Synchronization Preview Panel (when institution already has transactions) --}}
+                @if ($syncPreview && ($syncPreview['has_existing_data'] ?? false))
+                    @php
+                        $sc = $syncPreview['counts'] ?? [];
+                        $beforeNom = (float) ($syncPreview['before_total_amount'] ?? 0);
+                        $afterNom = (float) ($syncPreview['after_total_amount'] ?? 0);
+                        $deltaNom = $afterNom - $beforeNom;
+                    @endphp
+                    <div class="rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 space-y-4">
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <p class="text-sm font-semibold text-indigo-950">Pratinjau Sinkronisasi Database ARKAS</p>
+                                <p class="text-xs text-indigo-800">
+                                    Perbandingan berdasarkan <code class="rounded bg-white/80 px-1 py-0.5 text-[11px]">institution_id + source_transaction_id</code>.
+                                    Edit manual tetap dilindungi dan transaksi yang hilang tidak akan dihapus otomatis.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                            <div class="rounded-lg border border-emerald-200 bg-white p-3">
+                                <p class="text-[11px] font-medium text-slate-500">Transaksi Baru</p>
+                                <p class="mt-0.5 text-lg font-bold text-emerald-700">{{ number_format($sc['new'] ?? 0, 0, ',', '.') }}</p>
+                            </div>
+                            <div class="rounded-lg border border-sky-200 bg-white p-3">
+                                <p class="text-[11px] font-medium text-slate-500">Diperbarui</p>
+                                <p class="mt-0.5 text-lg font-bold text-sky-700">{{ number_format($sc['updated'] ?? 0, 0, ',', '.') }}</p>
+                            </div>
+                            <div class="rounded-lg border border-slate-200 bg-white p-3">
+                                <p class="text-[11px] font-medium text-slate-500">Tidak Berubah</p>
+                                <p class="mt-0.5 text-lg font-bold text-slate-700">{{ number_format($sc['unchanged'] ?? 0, 0, ',', '.') }}</p>
+                            </div>
+                            <div class="rounded-lg border border-amber-200 bg-white p-3">
+                                <p class="text-[11px] font-medium text-slate-500">Konflik (Ada Edit Manual)</p>
+                                <p class="mt-0.5 text-lg font-bold text-amber-700">{{ number_format($sc['conflict'] ?? 0, 0, ',', '.') }}</p>
+                            </div>
+                            <div class="rounded-lg border border-rose-200 bg-white p-3">
+                                <p class="text-[11px] font-medium text-slate-500">Hilang dari Sumber</p>
+                                <p class="mt-0.5 text-lg font-bold text-rose-700">{{ number_format($sc['missing'] ?? 0, 0, ',', '.') }}</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 rounded-lg border border-indigo-200/80 bg-white p-3 text-xs">
+                            <div>
+                                <p class="text-slate-500">Total Nominal Sebelum Sinkronisasi</p>
+                                <p class="mt-0.5 text-sm font-semibold text-slate-900">{{ \App\Support\Format::rupiah($beforeNom) }}</p>
+                            </div>
+                            <div>
+                                <p class="text-slate-500">Total Nominal Sesudah Sinkronisasi</p>
+                                <p class="mt-0.5 text-sm font-semibold text-indigo-700">{{ \App\Support\Format::rupiah($afterNom) }}</p>
+                            </div>
+                            <div>
+                                <p class="text-slate-500">Selisih Perubahan Nominal</p>
+                                <p class="mt-0.5 text-sm font-semibold {{ $deltaNom > 0 ? 'text-emerald-700' : ($deltaNom < 0 ? 'text-rose-700' : 'text-slate-600') }}">
+                                    {{ $deltaNom >= 0 ? '+' : '-' }}{{ \App\Support\Format::rupiah(abs($deltaNom)) }}
+                                </p>
+                            </div>
+                        </div>
+
+                        @if (($sc['conflict'] ?? 0) > 0)
+                            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                                <p class="font-semibold">
+                                    Ditemukan {{ $sc['conflict'] }} transaksi berpotensi konflik (berubah di ARKAS &amp; sudah memiliki edit manual):
+                                </p>
+                                <p class="mt-0.5 text-amber-800">
+                                    Edit manual Anda tidak akan ditimpa. Setelah sinkronisasi dikonfirmasi, Anda dapat menyelesaikan konflik satu per satu di panel Resolusi Konflik.
+                                </p>
+                            </div>
+                        @endif
+
+                        @if (($sc['missing'] ?? 0) > 0)
+                            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+                                <p class="font-semibold">
+                                    Ditemukan {{ $sc['missing'] }} transaksi lokal yang tidak ada di file ARKAS terbaru:
+                                </p>
+                                <p class="mt-0.5 text-rose-800">
+                                    Transaksi tetap dipertahankan dengan penanda status <strong>Hilang dari Sumber</strong> dan tidak dihapus otomatis.
+                                </p>
+                            </div>
+                        @endif
+                    </div>
+                @endif
+
                 {{-- Unmapped Warning --}}
                 @if ($preview['unmapped_count'] > 0)
                     <div class="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
@@ -420,18 +512,152 @@
                         wire:loading.attr="disabled"
                         wire:target="confirmImport"
                     >
-                        <span wire:loading.remove wire:target="confirmImport">Konfirmasi &amp; Impor Sekarang</span>
-                        <span wire:loading wire:target="confirmImport">Sedang Mengimpor...</span>
+                        <span wire:loading.remove wire:target="confirmImport">
+                            {{ ($syncPreview['has_existing_data'] ?? false) ? 'Konfirmasi & Terapkan Sinkronisasi' : 'Konfirmasi & Impor Sekarang' }}
+                        </span>
+                        <span wire:loading wire:target="confirmImport">
+                            {{ ($syncPreview['has_existing_data'] ?? false) ? 'Sedang Menyinkronkan...' : 'Sedang Mengimpor...' }}
+                        </span>
                     </x-ui.button>
                 </div>
             </div>
         </x-ui.card>
     @endif
 
+    {{-- Conflict Resolution Panel --}}
+    @if ($conflictTransactions->isNotEmpty())
+        <x-ui.card
+            title="Resolusi Konflik Sinkronisasi ({{ $conflictTransactions->count() }})"
+            subtitle="Data ARKAS sumber berubah pada transaksi yang juga telah Anda edit manual. Pilih tindakan per transaksi."
+        >
+            <div class="space-y-4">
+                @foreach ($conflictTransactions as $tx)
+                    @php
+                        $conflict = $tx->sync_conflict_data ?? [];
+                        $diffs = $conflict['diffs'] ?? [];
+                        $newHeader = $conflict['new_header'] ?? [];
+                    @endphp
+                    <div wire:key="conflict-{{ $tx->id }}" class="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3">
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-semibold text-slate-900">{{ $tx->receipt_number ?: 'Tanpa No. Bukti' }}</span>
+                                    <x-ui.badge variant="warning">Konflik Sinkronisasi</x-ui.badge>
+                                    <span class="text-xs text-slate-500">{{ \App\Support\Format::tanggal($tx->transaction_date) }}</span>
+                                </div>
+                                <p class="mt-0.5 text-xs text-slate-700">
+                                    Data lokal saat ini: <strong>{{ $tx->description }}</strong> •
+                                    <strong>{{ \App\Support\Format::rupiah($tx->amount) }}</strong>
+                                    @if ($tx->penyedia)
+                                        • {{ $tx->penyedia->nama }}
+                                    @endif
+                                </p>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                <x-ui.button
+                                    size="xs"
+                                    variant="secondary"
+                                    icon="shield-check"
+                                    wire:click="resolveConflictKeepManual({{ $tx->id }})"
+                                >
+                                    Pertahankan Edit Manual
+                                </x-ui.button>
+                                <x-ui.button
+                                    size="xs"
+                                    variant="primary"
+                                    icon="refresh-cw"
+                                    wire:click="resolveConflictUseArkas({{ $tx->id }})"
+                                    wire:confirm="Timpa edit manual dengan nilai terbaru dari ARKAS?"
+                                >
+                                    Ambil Nilai Terbaru ARKAS
+                                </x-ui.button>
+                                <x-ui.button
+                                    size="xs"
+                                    variant="ghost"
+                                    icon="external-link"
+                                    href="{{ route('transaksi.show', $tx) }}"
+                                >
+                                    Tinjau Manual
+                                </x-ui.button>
+                            </div>
+                        </div>
+
+                        @if (! empty($diffs))
+                            <div class="overflow-x-auto rounded-lg border border-amber-200 bg-white">
+                                <table class="min-w-full divide-y divide-slate-100 text-xs">
+                                    <thead class="bg-slate-50 text-slate-500">
+                                        <tr>
+                                            <th class="px-3 py-2 text-left font-medium">Field Berubah</th>
+                                            <th class="px-3 py-2 text-left font-medium">Snapshot ARKAS Sebelumnya</th>
+                                            <th class="px-3 py-2 text-left font-medium">Nilai ARKAS Terbaru</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        @foreach ($diffs as $field => $diff)
+                                            <tr>
+                                                <td class="px-3 py-2 font-medium text-slate-800">{{ $diff['label'] ?? $field }}</td>
+                                                <td class="px-3 py-2 text-slate-600">
+                                                    {{ $field === 'amount' ? \App\Support\Format::rupiah($diff['old'] ?? 0) : ($diff['old'] ?: '-') }}
+                                                </td>
+                                                <td class="px-3 py-2 font-medium text-indigo-700">
+                                                    {{ $field === 'amount' ? \App\Support\Format::rupiah($diff['new'] ?? 0) : ($diff['new'] ?: '-') }}
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </x-ui.card>
+    @endif
+
+    {{-- Missing In Source Warning Panel --}}
+    @if ($missingTransactions->isNotEmpty())
+        <x-ui.card
+            title="Transaksi Tidak Ditemukan pada ARKAS Terbaru ({{ $missingTransactions->count() }})"
+            subtitle="Transaksi berikut tetap disimpan di aplikasi (tidak dihapus otomatis) agar arsip dan pekerjaan manual tetap aman."
+            :padding="false"
+        >
+            <x-ui.table class="rounded-none border-0">
+                <x-slot:head>
+                    <x-ui.table.th>No. Bukti</x-ui.table.th>
+                    <x-ui.table.th>Tanggal</x-ui.table.th>
+                    <x-ui.table.th>Uraian</x-ui.table.th>
+                    <x-ui.table.th align="right">Nominal</x-ui.table.th>
+                    <x-ui.table.th align="right">Aksi</x-ui.table.th>
+                </x-slot:head>
+                @foreach ($missingTransactions as $mtx)
+                    <x-ui.table.row wire:key="missing-{{ $mtx->id }}">
+                        <x-ui.table.td class="font-medium text-slate-900">
+                            {{ $mtx->receipt_number ?: '-' }}
+                            <x-ui.badge variant="danger" class="ml-1">Hilang dari Sumber</x-ui.badge>
+                        </x-ui.table.td>
+                        <x-ui.table.td class="whitespace-nowrap text-xs text-slate-600">
+                            {{ \App\Support\Format::tanggal($mtx->transaction_date) }}
+                        </x-ui.table.td>
+                        <x-ui.table.td class="text-slate-700">{{ $mtx->description }}</x-ui.table.td>
+                        <x-ui.table.td align="right" numeric class="font-medium text-slate-900">
+                            {{ \App\Support\Format::rupiah($mtx->amount) }}
+                        </x-ui.table.td>
+                        <x-ui.table.td align="right">
+                            <x-ui.button size="xs" variant="secondary" href="{{ route('transaksi.show', $mtx) }}">
+                                Tinjau Detail
+                            </x-ui.button>
+                        </x-ui.table.td>
+                    </x-ui.table.row>
+                @endforeach
+            </x-ui.table>
+        </x-ui.card>
+    @endif
+
     {{-- Import History Table --}}
     <x-ui.card
-        title="Riwayat Impor Database ARKAS"
-        subtitle="Catatan batch impor pada lembaga aktif saat ini."
+        title="Riwayat Impor & Sinkronisasi ARKAS"
+        subtitle="Catatan batch impor dan hasil sinkronisasi pada lembaga aktif saat ini."
         :padding="false"
     >
         @if ($batches->isEmpty())
@@ -447,40 +673,58 @@
             <x-ui.table class="rounded-none border-0">
                 <x-slot:head>
                     <x-ui.table.th>File Sumber</x-ui.table.th>
-                    <x-ui.table.th>Tahun Anggaran</x-ui.table.th>
-                    <x-ui.table.th align="right">Total</x-ui.table.th>
-                    <x-ui.table.th align="right">Diimpor</x-ui.table.th>
-                    <x-ui.table.th align="right">Dilewati</x-ui.table.th>
+                    <x-ui.table.th>Tanggal Impor</x-ui.table.th>
+                    <x-ui.table.th>Tahun</x-ui.table.th>
+                    <x-ui.table.th align="right">Record</x-ui.table.th>
                     <x-ui.table.th>Status</x-ui.table.th>
-                    <x-ui.table.th>Waktu Impor</x-ui.table.th>
+                    <x-ui.table.th>Hasil Sinkronisasi</x-ui.table.th>
                 </x-slot:head>
 
                 @foreach ($batches as $batch)
+                    @php
+                        $sum = $batch->sync_summary ?? [];
+                    @endphp
                     <x-ui.table.row wire:key="batch-{{ $batch->id }}">
                         <x-ui.table.td>
                             <p class="font-medium text-slate-900">{{ $batch->original_filename }}</p>
                             <p class="font-mono text-[11px] text-slate-400">{{ Str::limit($batch->source_hash, 16, '') }}</p>
                         </x-ui.table.td>
+                        <x-ui.table.td class="whitespace-nowrap text-xs text-slate-600">
+                            {{ \App\Support\Format::tanggal($batch->imported_at) }}
+                            <span class="block text-[11px] text-slate-400">{{ $batch->imported_at?->timezone('Asia/Jakarta')->format('H:i') }} WIB</span>
+                        </x-ui.table.td>
                         <x-ui.table.td>
                             {{ $batch->academic_year ?: 'Semua Tahun' }}
                         </x-ui.table.td>
-                        <x-ui.table.td align="right" numeric>
+                        <x-ui.table.td align="right" numeric class="font-medium text-slate-900">
                             {{ number_format($batch->total_records, 0, ',', '.') }}
-                        </x-ui.table.td>
-                        <x-ui.table.td align="right" numeric class="font-semibold text-emerald-700">
-                            {{ number_format($batch->imported_records, 0, ',', '.') }}
-                        </x-ui.table.td>
-                        <x-ui.table.td align="right" numeric class="text-slate-500">
-                            {{ number_format($batch->skipped_records, 0, ',', '.') }}
                         </x-ui.table.td>
                         <x-ui.table.td>
                             <x-ui.badge variant="{{ $batch->status === 'completed' ? 'success' : 'warning' }}" dot>
                                 {{ $batch->status === 'completed' ? 'Selesai' : ucfirst($batch->status) }}
                             </x-ui.badge>
                         </x-ui.table.td>
-                        <x-ui.table.td class="whitespace-nowrap text-xs text-slate-500">
-                            {{ \App\Support\Format::tanggal($batch->imported_at) }}
-                            {{ $batch->imported_at?->timezone('Asia/Jakarta')->format('H:i') }}
+                        <x-ui.table.td>
+                            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <x-ui.badge variant="success">{{ $batch->imported_records }} baru</x-ui.badge>
+                                @if ($batch->updated_records > 0)
+                                    <x-ui.badge variant="info">{{ $batch->updated_records }} diperbarui</x-ui.badge>
+                                @endif
+                                @if ($batch->skipped_records > 0)
+                                    <x-ui.badge variant="neutral">{{ $batch->skipped_records }} tetap</x-ui.badge>
+                                @endif
+                                @if ($batch->conflict_records > 0)
+                                    <x-ui.badge variant="warning">{{ $batch->conflict_records }} konflik</x-ui.badge>
+                                @endif
+                                @if ($batch->missing_records > 0)
+                                    <x-ui.badge variant="danger">{{ $batch->missing_records }} hilang</x-ui.badge>
+                                @endif
+                            </div>
+                            @if (isset($sum['after_total_amount']))
+                                <p class="mt-1 text-[11px] text-slate-500">
+                                    Nominal: {{ \App\Support\Format::rupiah($sum['before_total_amount'] ?? 0) }} → {{ \App\Support\Format::rupiah($sum['after_total_amount']) }}
+                                </p>
+                            @endif
                         </x-ui.table.td>
                     </x-ui.table.row>
                 @endforeach

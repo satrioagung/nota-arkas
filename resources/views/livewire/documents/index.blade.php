@@ -4,7 +4,7 @@
             <x-ui.empty-state
                 icon="building-2"
                 title="Belum ada lembaga aktif"
-                description="Pilih atau tambahkan lembaga terlebih dahulu untuk mengelola template dan melihat riwayat dokumen."
+                description="Pilih atau tambahkan lembaga terlebih dahulu untuk mengelola template dokumen."
             >
                 <x-slot:action>
                     <x-ui.button href="{{ route('lembaga.index') }}" variant="primary" icon="building-2">
@@ -14,7 +14,7 @@
             </x-ui.empty-state>
         </x-ui.card>
     @else
-        {{-- Ringkasan Statistik Read-Only (FR-9) --}}
+        {{-- Ringkasan Statistik Read-Only --}}
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <x-ui.stat-card label="Total Dokumen Digenerate" :value="(string) $stats['total']" icon="file-check-2" />
             <x-ui.stat-card label="Paket BKP + Nota" :value="(string) $stats['nota']" icon="receipt" />
@@ -22,10 +22,10 @@
             <x-ui.stat-card label="Transaksi Belum Digenerate" :value="(string) $stats['pending_tx']" icon="clock" />
         </div>
 
-        {{-- 3.1 Daftar Template Dokumen (FR-10 & FR-13) --}}
+        {{-- Bagian 1: Daftar Template Dokumen Utama (BKP, Nota Default, Honor, Kustom / Word .docx) --}}
         <x-ui.card
-            title="Daftar Template Dokumen"
-            subtitle="Kelola layout bawaan, duplikat varian Nota untuk penyedia tertentu, atau buat template lampiran kustom (mis. BAST)."
+            title="Daftar Template Dokumen Utama"
+            subtitle="Template standar (BKP, Nota Default, Honor) dan template kustom/Word. Penyedia yang tidak dicustom tetap memakai Nota Default."
             :padding="false"
         >
             <x-slot:actions>
@@ -33,8 +33,40 @@
                     <x-ui.button href="{{ route('pengaturan.index') }}" variant="secondary" size="sm" icon="settings">
                         Atur Kop, Stempel &amp; Layout
                     </x-ui.button>
+
+                    <x-ui.dropdown align="right" width="w-60">
+                        <x-slot:trigger>
+                            <x-ui.button variant="secondary" size="sm" icon="download" iconRight="chevron-down">
+                                Contoh .docx
+                            </x-ui.button>
+                        </x-slot:trigger>
+
+                        <x-ui.dropdown-item href="{{ route('dokumen.starter-docx', 'bkp') }}" icon="file-text">
+                            Download Template BKP Belanja (.docx)
+                        </x-ui.dropdown-item>
+                        <x-ui.dropdown-item href="{{ route('dokumen.starter-docx', 'bkp_honor') }}" icon="file-text">
+                            Download Template BKP Honor (.docx)
+                        </x-ui.dropdown-item>
+                        <x-ui.dropdown-item href="{{ route('dokumen.starter-docx', 'nota') }}" icon="receipt">
+                            Download Template Nota (.docx)
+                        </x-ui.dropdown-item>
+                        <x-ui.dropdown-item href="{{ route('dokumen.starter-docx', 'honor') }}" icon="users">
+                            Download Template Tanda Terima Honor (.docx)
+                        </x-ui.dropdown-item>
+                        <x-ui.dropdown-item href="{{ route('dokumen.starter-docx', 'custom') }}" icon="file-plus">
+                            Download Template Kustom (.docx)
+                        </x-ui.dropdown-item>
+                        <x-ui.dropdown-item wire:click="$set('showVariablesModal', true)" icon="book-open">
+                            Lihat Kamus Variabel
+                        </x-ui.dropdown-item>
+                    </x-ui.dropdown>
+
+                    <x-ui.button variant="secondary" size="sm" icon="upload" wire:click="openDocxImportModal('bkp')">
+                        Import Word (.docx)
+                    </x-ui.button>
+
                     <x-ui.button variant="primary" size="sm" icon="plus" wire:click="openCreateCustomTemplate">
-                        + Tambah Template Kustom
+                        Tambah Template Kustom
                     </x-ui.button>
                 </div>
             </x-slot:actions>
@@ -43,13 +75,14 @@
                 <x-slot:head>
                     <x-ui.table.th>Nama Template</x-ui.table.th>
                     <x-ui.table.th>Tipe</x-ui.table.th>
+                    <x-ui.table.th>Format</x-ui.table.th>
                     <x-ui.table.th>Kategori</x-ui.table.th>
-                    <x-ui.table.th>Detail / Penggunaan</x-ui.table.th>
+                    <x-ui.table.th>Detail</x-ui.table.th>
                     <x-ui.table.th align="right">Aksi</x-ui.table.th>
                 </x-slot:head>
 
-                @foreach ($templates as $tpl)
-                    <x-ui.table.row wire:key="tpl-{{ $tpl->id }}">
+                @foreach ($mainTemplates as $tpl)
+                    <x-ui.table.row wire:key="main-tpl-{{ $tpl->id }}">
                         <x-ui.table.td class="font-semibold text-slate-900">
                             {{ $tpl->template_name }}
                         </x-ui.table.td>
@@ -61,19 +94,26 @@
                         </x-ui.table.td>
 
                         <x-ui.table.td>
+                            @if ($tpl->isDocx())
+                                <x-ui.badge variant="warning">Word (.docx)</x-ui.badge>
+                            @else
+                                <x-ui.badge variant="neutral">PDF / HTML</x-ui.badge>
+                            @endif
+                        </x-ui.table.td>
+
+                        <x-ui.table.td>
                             <x-ui.badge variant="{{ $tpl->isBuiltIn() ? 'neutral' : 'success' }}">
-                                {{ $tpl->isBuiltIn() ? 'Bawaan' : 'Kustom' }}
+                                {{ $tpl->isBuiltIn() ? ($tpl->is_default ? 'Default / Bawaan' : 'Bawaan') : 'Kustom' }}
                             </x-ui.badge>
                         </x-ui.table.td>
 
                         <x-ui.table.td class="text-xs text-slate-500">
-                            @if ($tpl->isCustom())
+                            @if ($tpl->isDocx())
+                                {{ count($tpl->scanned_variables['all_variables'] ?? []) }} variabel Word terdeteksi
+                            @elseif ($tpl->isCustom())
                                 {{ count($tpl->field_schema ?? []) }} field isian • {{ $tpl->document_attachments_count }} lampiran
                             @elseif ($tpl->document_type === 'nota')
-                                Gaya: <span class="font-medium text-slate-700">{{ $tpl->configuration['nota_style'] ?? 'kop_toko' }}</span>
-                                @if ($tpl->penyedia_count > 0)
-                                    • Dipakai {{ $tpl->penyedia_count }} penyedia
-                                @endif
+                                Gaya Default: <span class="font-medium text-slate-700">{{ $tpl->configuration['nota_style'] ?? 'kop_toko' }}</span>
                             @else
                                 Template resmi standar lembaga
                             @endif
@@ -81,23 +121,42 @@
 
                         <x-ui.table.td align="right" class="whitespace-nowrap">
                             <div class="inline-flex items-center justify-end gap-1">
-                                <x-ui.button variant="ghost" size="xs" icon="pencil" wire:click="openEditTemplate({{ $tpl->id }})">
-                                    {{ $tpl->isCustom() ? 'Edit Field & Layout' : 'Edit Layout' }}
+                                <x-ui.button
+                                    variant="ghost"
+                                    size="xs"
+                                    icon="download"
+                                    href="{{ route('dokumen.templates.download-docx', $tpl) }}"
+                                    title="Ekspor format .docx untuk diedit di Microsoft Word"
+                                >
+                                    Ekspor .docx
                                 </x-ui.button>
 
-                                <x-ui.button variant="ghost" size="xs" icon="eye" wire:click="previewTemplate({{ $tpl->id }})">
-                                    Preview
+                                <x-ui.button
+                                    variant="ghost"
+                                    size="xs"
+                                    icon="upload"
+                                    wire:click="openReplaceDocxModal({{ $tpl->id }})"
+                                    title="Impor file .docx hasil edit Word untuk template ini"
+                                >
+                                    Impor .docx
                                 </x-ui.button>
 
-                                @if ($tpl->document_type === 'nota')
+                                @if (!$tpl->isDocx())
+                                    <x-ui.button variant="ghost" size="xs" icon="pencil" wire:click="openEditTemplate({{ $tpl->id }})">
+                                        {{ $tpl->isCustom() ? 'Edit Field & Layout' : 'Edit Layout' }}
+                                    </x-ui.button>
+                                    <x-ui.button variant="ghost" size="xs" icon="eye" wire:click="previewTemplate({{ $tpl->id }})">
+                                        Preview
+                                    </x-ui.button>
+                                @elseif ($tpl->isBuiltIn())
                                     <x-ui.button
-                                        variant="secondary"
+                                        variant="ghost"
                                         size="xs"
-                                        icon="copy"
-                                        wire:click="duplicateNotaTemplate({{ $tpl->id }})"
-                                        title="Duplikat sebagai Template Baru"
+                                        icon="rotate-ccw"
+                                        wire:click="resetTemplateToHtml({{ $tpl->id }})"
+                                        wire:confirm="Kembalikan template bawaan ini ke format HTML/PDF standar?"
                                     >
-                                        Duplikat
+                                        Reset HTML
                                     </x-ui.button>
                                 @endif
 
@@ -120,142 +179,149 @@
             </x-ui.table>
         </x-ui.card>
 
-        {{-- 3.2 Riwayat Generate Dokumen (Read-only + Unduh Ulang) --}}
-        <x-ui.card :padding="false">
-            <x-slot:header>
-                <div class="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <h2 class="text-sm font-semibold text-slate-900">Riwayat Dokumen yang Sudah Dibuat</h2>
-                        <p class="mt-0.5 text-xs text-slate-500">
-                            Log historis dokumen yang telah digenerate. Pembuatan dokumen baru dilakukan dari menu
-                            <a href="{{ route('transaksi.index') }}" class="font-semibold text-indigo-600 hover:underline">Transaksi</a>.
-                        </p>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                        <x-ui.input
-                            wire:model.live.debounce.300ms="search"
-                            placeholder="Cari No. Bukti / Uraian..."
-                            icon="search"
-                        />
-                        <x-ui.select
-                            wire:model.live="filterType"
-                            placeholder="Semua Jenis"
-                            :options="[
-                                'bkp_nota' => 'BKP + Nota',
-                                'bkp_honor' => 'BKP + Honor',
-                            ]"
-                        />
-                    </div>
-                </div>
-            </x-slot:header>
-
-            @if ($generations->isEmpty())
-                <div class="p-6">
-                    <x-ui.empty-state
-                        icon="file-text"
-                        title="Belum ada riwayat dokumen"
-                        description="Dokumen PDF yang dibuat melalui menu Transaksi akan tercatat secara otomatis di sini."
+        {{-- Bagian 2: Pengelolaan Khusus Template Nota per Penyedia (Terpisah dari Template Dokumen Utama) --}}
+        <x-ui.card
+            title="Template Nota Khusus per Penyedia"
+            subtitle="Varian nota khusus per toko dipisah di sini. Penyedia tanpa custom template otomatis menggunakan Template Nota Pembelian Default di atas."
+            :padding="false"
+        >
+            <x-slot:actions>
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($defaultNotaTemplate)
+                        <x-ui.button
+                            variant="secondary"
+                            size="sm"
+                            icon="copy"
+                            wire:click="duplicateNotaTemplate({{ $defaultNotaTemplate->id }})"
+                        >
+                            Duplikat Nota Default
+                        </x-ui.button>
+                    @endif
+                    <x-ui.button
+                        variant="primary"
+                        size="sm"
+                        icon="upload"
+                        wire:click="openDocxImportModal('nota')"
                     >
-                        <x-slot:action>
-                            <x-ui.button href="{{ route('transaksi.index') }}" variant="primary" icon="receipt-text">
-                                Buka Menu Transaksi
-                            </x-ui.button>
-                        </x-slot:action>
-                    </x-ui.empty-state>
+                        Import Nota Word (.docx)
+                    </x-ui.button>
+                </div>
+            </x-slot:actions>
+
+            {{-- Daftar Varian Template Nota Kustom --}}
+            @if ($customNotaTemplates->isEmpty())
+                <div class="border-b border-slate-100 p-5 text-xs text-slate-500">
+                    Belum ada varian template Nota khusus penyedia. Klik <strong>Duplikat Nota Default</strong> atau <strong>Import Nota Word (.docx)</strong> jika suatu toko memerlukan layout nota tersendiri.
                 </div>
             @else
-                <x-ui.table>
-                    <x-slot:head>
-                        <x-ui.table.th>Waktu Generate</x-ui.table.th>
-                        <x-ui.table.th>No. Bukti</x-ui.table.th>
-                        <x-ui.table.th>Jenis &amp; Gaya</x-ui.table.th>
-                        <x-ui.table.th>Transaksi</x-ui.table.th>
-                        <x-ui.table.th align="right">Unduh Ulang</x-ui.table.th>
-                    </x-slot:head>
+                <div class="border-b border-slate-200/80">
+                    <x-ui.table>
+                        <x-slot:head>
+                            <x-ui.table.th>Nama Varian Nota</x-ui.table.th>
+                            <x-ui.table.th>Format</x-ui.table.th>
+                            <x-ui.table.th>Pengaturan / Variabel</x-ui.table.th>
+                            <x-ui.table.th>Dipakai Oleh</x-ui.table.th>
+                            <x-ui.table.th align="right">Aksi</x-ui.table.th>
+                        </x-slot:head>
 
-                    @foreach ($generations as $gen)
-                        @php
-                            $tx = $gen->transaction;
-                        @endphp
-                        <x-ui.table.row wire:key="gen-{{ $gen->id }}">
-                            <x-ui.table.td class="whitespace-nowrap text-xs text-slate-500">
-                                <span class="block font-medium text-slate-800">{{ \App\Support\Format::tanggal($gen->generated_at) }}</span>
-                                <span>{{ $gen->generated_at?->timezone('Asia/Jakarta')->format('H:i') }} WIB</span>
-                            </x-ui.table.td>
-
-                            <x-ui.table.td class="whitespace-nowrap">
-                                <span class="font-semibold text-slate-900">{{ $tx?->receipt_number ?: '-' }}</span>
-                                <span class="block text-[11px] text-slate-400">No. Doc: {{ $gen->doc_number ?: ($tx?->no_nota ?: '-') }}</span>
-                            </x-ui.table.td>
-
-                            <x-ui.table.td>
-                                <x-ui.badge variant="{{ $gen->document_type === 'bkp_honor' ? 'primary' : 'info' }}" dot>
-                                    {{ $gen->document_type === 'bkp_honor' ? 'BKP + Honor' : 'BKP + Nota' }}
-                                </x-ui.badge>
-                                <p class="mt-1 text-[11px] text-slate-500">
-                                    Varian: {{ strtoupper($gen->package_variant ?? 'paket') }}
-                                    @if (!empty($gen->metadata['page_count']))
-                                        • {{ $gen->metadata['page_count'] }} hal.
+                        @foreach ($customNotaTemplates as $notaTpl)
+                            <x-ui.table.row wire:key="nota-tpl-{{ $notaTpl->id }}">
+                                <x-ui.table.td class="font-semibold text-slate-900">{{ $notaTpl->template_name }}</x-ui.table.td>
+                                <x-ui.table.td>
+                                    <x-ui.badge variant="{{ $notaTpl->isDocx() ? 'warning' : 'neutral' }}">
+                                        {{ $notaTpl->isDocx() ? 'Word (.docx)' : 'PDF / HTML' }}
+                                    </x-ui.badge>
+                                </x-ui.table.td>
+                                <x-ui.table.td class="text-xs text-slate-500">
+                                    @if ($notaTpl->isDocx())
+                                        {{ count($notaTpl->scanned_variables['all_variables'] ?? []) }} variabel Word
+                                    @else
+                                        Gaya: <span class="font-medium text-slate-700">{{ $notaTpl->configuration['nota_style'] ?? 'kop_toko' }}</span>
                                     @endif
-                                </p>
-                            </x-ui.table.td>
+                                </x-ui.table.td>
+                                <x-ui.table.td class="text-xs text-slate-600">
+                                    {{ $notaTpl->penyedia_count }} toko
+                                </x-ui.table.td>
+                                <x-ui.table.td align="right" class="whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1">
+                                        @if ($notaTpl->isDocx())
+                                            <x-ui.button variant="ghost" size="xs" icon="download" href="{{ route('dokumen.templates.download-docx', $notaTpl) }}">
+                                                Unduh .docx
+                                            </x-ui.button>
+                                        @else
+                                            <x-ui.button variant="ghost" size="xs" icon="pencil" wire:click="openEditTemplate({{ $notaTpl->id }})">
+                                                Edit Layout
+                                            </x-ui.button>
+                                            <x-ui.button variant="ghost" size="xs" icon="eye" wire:click="previewTemplate({{ $notaTpl->id }})">
+                                                Preview
+                                            </x-ui.button>
+                                        @endif
+                                        <x-ui.button
+                                            variant="ghost"
+                                            size="xs"
+                                            icon="trash-2"
+                                            class="text-rose-600 hover:bg-rose-50"
+                                            wire:click="deleteTemplate({{ $notaTpl->id }})"
+                                            wire:confirm="Hapus varian template Nota ini?"
+                                        >
+                                            Hapus
+                                        </x-ui.button>
+                                    </div>
+                                </x-ui.table.td>
+                            </x-ui.table.row>
+                        @endforeach
+                    </x-ui.table>
+                </div>
+            @endif
 
-                            <x-ui.table.td>
-                                <p class="max-w-xs truncate font-medium text-slate-800">{{ $tx?->description ?? '-' }}</p>
-                                <p class="text-[11px] text-slate-500">
-                                    {{ $tx?->penyedia?->nama ?? '-' }} • {{ \App\Support\Format::rupiah($tx?->amount ?? 0) }}
-                                </p>
-                            </x-ui.table.td>
-
-                            <x-ui.table.td align="right" class="whitespace-nowrap">
-                                <div class="inline-flex flex-wrap items-center justify-end gap-1">
-                                    <x-ui.button
-                                        variant="success"
-                                        size="xs"
-                                        icon="download"
-                                        href="{{ route('transaksi.documents.download', [$tx, $gen, 'variant' => 'paket']) }}"
-                                    >
-                                        Paket PDF
-                                    </x-ui.button>
-                                    <x-ui.button
-                                        variant="secondary"
-                                        size="xs"
-                                        href="{{ route('transaksi.documents.download', [$tx, $gen, 'variant' => 'bkp']) }}"
-                                    >
-                                        BKP
-                                    </x-ui.button>
-                                    <x-ui.button
-                                        variant="secondary"
-                                        size="xs"
-                                        href="{{ route('transaksi.documents.download', [$tx, $gen, 'variant' => 'nota']) }}"
-                                    >
-                                        {{ $gen->document_type === 'bkp_honor' ? 'Honor' : 'Nota' }}
-                                    </x-ui.button>
-                                    <x-ui.button
-                                        variant="secondary"
-                                        size="xs"
-                                        icon="archive"
-                                        href="{{ route('transaksi.documents.download', [$tx, $gen, 'variant' => 'zip']) }}"
-                                    >
-                                        ZIP
-                                    </x-ui.button>
-                                </div>
-                            </x-ui.table.td>
-                        </x-ui.table.row>
-                    @endforeach
-                </x-ui.table>
-
-                @if ($generations->hasPages())
-                    <div class="border-t border-slate-100 px-5 py-3">
-                        {{ $generations->links('vendor.livewire.tailwind-no-scroll') }}
+            {{-- Pemetaan Template Nota per Toko --}}
+            <div class="p-4 bg-slate-50/50">
+                <p class="mb-3 text-xs font-semibold text-slate-800">Pemetaan Template Nota per Penyedia (Toko)</p>
+                @if ($tokoList->isEmpty())
+                    <p class="text-xs text-slate-500">Belum ada penyedia bertipe Toko untuk lembaga ini.</p>
+                @else
+                    <div class="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                        <table class="min-w-full divide-y divide-slate-100 text-left text-xs">
+                            <thead class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
+                                <tr>
+                                    <th class="px-4 py-2.5">Nama Toko</th>
+                                    <th class="px-4 py-2.5">No. HP / Pemilik</th>
+                                    <th class="px-4 py-2.5 w-72">Template Nota Digunakan</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach ($tokoList as $toko)
+                                    <tr wire:key="toko-map-{{ $toko->id }}">
+                                        <td class="px-4 py-2.5 font-medium text-slate-900">{{ $toko->nama }}</td>
+                                        <td class="px-4 py-2.5 text-slate-500">
+                                            {{ $toko->hp ?: '-' }}{{ $toko->owner ? ' • '.$toko->owner : '' }}
+                                        </td>
+                                        <td class="px-4 py-2.5">
+                                            <select
+                                                x-on:change="$wire.assignNotaTemplateToPenyedia({{ $toko->id }}, $event.target.value)"
+                                                class="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                                            >
+                                                <option value="" @selected($toko->nota_template_id === null)>
+                                                    Default Lembaga ({{ $defaultNotaTemplate?->template_name ?? 'Nota Pembelian Standar' }})
+                                                </option>
+                                                @foreach ($customNotaTemplates as $notaTpl)
+                                                    <option value="{{ $notaTpl->id }}" @selected($toko->nota_template_id === $notaTpl->id)>
+                                                        {{ $notaTpl->template_name }} ({{ $notaTpl->isDocx() ? '.docx' : 'HTML' }})
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
                     </div>
                 @endif
-            @endif
+            </div>
         </x-ui.card>
     @endif
 
-    {{-- Modal Tambah / Edit Template --}}
+    {{-- Modal Tambah / Edit Template HTML --}}
     <x-ui.modal
         wire:model="showTemplateModal"
         :title="$editingTemplateId ? 'Edit Template: '.$tpl_name : 'Tambah Template Kustom Baru'"
@@ -277,8 +343,8 @@
                         name="cfg_nota_style"
                         label="Gaya Layout Nota"
                         :options="[
+                            'kop_toko' => 'Nota Standar Resmi (Kotak Toko + Hijau 10 Baris)',
                             'sederhana' => 'Nota Sederhana (Ringkas)',
-                            'kop_toko' => 'Nota dengan Kop Toko',
                             'identitas_penyedia' => 'Nota dengan Identitas Penyedia Lengkap',
                         ]"
                     />
@@ -382,35 +448,27 @@
             @else
                 <div class="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
                     <x-ui.select
-                        wire:model="cfg_kop_position"
-                        name="cfg_kop_position"
-                        label="Posisi Kop"
-                        :options="['center' => 'Rata Tengah', 'left' => 'Rata Kiri', 'banner' => 'Banner Penuh']"
-                    />
-                    <x-ui.select
-                        wire:model="cfg_signature_position"
-                        name="cfg_signature_position"
-                        label="Posisi Tanda Tangan"
-                        :options="['split' => 'Kepsek Kiri — Bendahara Kanan', 'swapped' => 'Bendahara Kiri — Kepsek Kanan', 'right_only' => 'Bendahara Kanan']"
-                    />
-                    <x-ui.select
                         wire:model="cfg_stamp_position"
                         name="cfg_stamp_position"
-                        label="Posisi Stempel"
-                        :options="['left' => 'Kiri', 'center' => 'Tengah', 'right' => 'Kanan']"
+                        label="Posisi Stempel Sekolah"
+                        :options="['left' => 'Kepala Sekolah (Kiri)', 'center' => 'Bendahara (Tengah)', 'right' => 'Kanan']"
                     />
                     <div class="flex flex-col justify-center gap-1.5 pt-2">
                         <label class="inline-flex items-center gap-2 text-xs text-slate-700">
                             <input type="checkbox" wire:model="cfg_show_letterhead" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
-                            <span>Tampilkan Kop</span>
+                            <span>Tampilkan Kop Sekolah di Atas BKP</span>
                         </label>
                         <label class="inline-flex items-center gap-2 text-xs text-slate-700">
                             <input type="checkbox" wire:model="cfg_show_signatures" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
-                            <span>Tampilkan TTD</span>
+                            <span>Tampilkan Area Tanda Tangan</span>
                         </label>
                         <label class="inline-flex items-center gap-2 text-xs text-slate-700">
                             <input type="checkbox" wire:model="cfg_show_stamp" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
-                            <span>Tampilkan Stempel</span>
+                            <span>Tampilkan Stempel Sekolah</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-700">
+                            <input type="checkbox" wire:model="cfg_show_nip" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+                            <span>Tampilkan NIP</span>
                         </label>
                     </div>
                 </div>
@@ -423,7 +481,128 @@
         </form>
     </x-ui.modal>
 
-    {{-- Modal Preview Template --}}
+    {{-- Modal Import / Replace Template Word (.docx) --}}
+    <x-ui.modal
+        wire:model="showDocxImportModal"
+        :title="$editingDocxTemplateId ? 'Perbarui Template via Word (.docx)' : 'Import Template Microsoft Word (.docx)'"
+        subtitle="Sistem otomatis memindai placeholder ${variabel} di dalam dokumen Word kamu."
+        maxWidth="xl"
+    >
+        <form wire:submit="importDocxTemplate" class="space-y-4">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <x-ui.select
+                    wire:model="docx_template_type"
+                    name="docx_template_type"
+                    label="Jenis Template"
+                    :disabled="$editingDocxTemplateId !== null"
+                    :options="[
+                        'bkp' => 'BKP Belanja',
+                        'bkp_honor' => 'BKP Honor',
+                        'nota' => 'Nota (Khusus Penyedia)',
+                        'honor' => 'Tanda Terima Honor',
+                        'custom' => 'Lampiran Kustom (BAST / Lainnya)',
+                    ]"
+                    required
+                />
+                <x-ui.input
+                    wire:model="docx_template_name"
+                    name="docx_template_name"
+                    label="Nama Template"
+                    placeholder="Contoh: Nota Khusus Toko Mandiri"
+                    required
+                />
+            </div>
+
+            <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label for="docx-upload-input" class="text-xs font-semibold text-slate-800">
+                        Pilih File .docx Hasil Edit Word
+                    </label>
+                    <button type="button" wire:click="$set('showVariablesModal', true)" class="text-[11px] font-medium text-indigo-600 hover:underline">
+                        Lihat Kamus Variabel
+                    </button>
+                </div>
+
+                <input
+                    id="docx-upload-input"
+                    type="file"
+                    wire:model="docx_upload"
+                    accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    class="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                >
+                @error('docx_upload')
+                    <p class="text-xs text-rose-600">{{ $message }}</p>
+                @enderror
+            </div>
+
+            @if ($docx_scan_result)
+                <div class="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs space-y-2">
+                    <p class="font-semibold text-emerald-900">
+                        {{ count($docx_scan_result['all_variables']) }} variabel ditemukan di dokumen Word:
+                    </p>
+                    @if ($docx_scan_result['system_variables'] !== [])
+                        <p class="text-emerald-800">
+                            <strong>Otomatis terisi sistem:</strong>
+                            {{ collect($docx_scan_result['system_variables'])->map(fn ($v) => '${'.$v.'}')->implode(', ') }}
+                        </p>
+                    @endif
+                    @if ($docx_scan_result['custom_variables'] !== [])
+                        <p class="text-indigo-800">
+                            <strong>Field isian tambahan (otomatis dibuat):</strong>
+                            {{ collect($docx_scan_result['custom_variables'])->pluck('label')->implode(', ') }}
+                        </p>
+                    @endif
+                </div>
+            @endif
+
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
+                @if ($hasLibreOffice)
+                    LibreOffice terdeteksi — template <code>.docx</code> dapat langsung dikonversi ke PDF otomatis saat generate!
+                @else
+                    Catatan: LibreOffice (<code>soffice</code>) belum terpasang di mesin ini, sehingga hasil template Word dapat langsung diunduh sebagai file <strong>.docx</strong> siap cetak, sedangkan PDF gabungan memakai renderer HTML/mPDF bawaan.
+                @endif
+            </div>
+
+            <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <x-ui.button variant="secondary" x-on:click="open = false">Batal</x-ui.button>
+                <x-ui.button type="submit" variant="primary" icon="upload">Simpan &amp; Jadikan Template</x-ui.button>
+            </div>
+        </form>
+    </x-ui.modal>
+
+    {{-- Modal Kamus Variabel .docx --}}
+    <x-ui.modal wire:model="showVariablesModal" title="Kamus Variabel Template Word (.docx)" maxWidth="2xl">
+        <div class="max-h-96 overflow-y-auto space-y-3 text-xs">
+            <p class="text-slate-600">
+                Gunakan format <code>${nama_variabel}</code> di dalam Microsoft Word. Variabel di luar daftar di bawah ini akan otomatis menjadi form isian kustom saat mengimpor template.
+            </p>
+            <table class="min-w-full divide-y divide-slate-200 border border-slate-200">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th class="px-3 py-2 text-left">Variabel</th>
+                        <th class="px-3 py-2 text-left">Grup</th>
+                        <th class="px-3 py-2 text-left">Keterangan</th>
+                        <th class="px-3 py-2 text-left">Contoh</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 bg-white">
+                    @foreach ($variableDictionary as $varKey => $meta)
+                        <tr>
+                            <td class="px-3 py-1.5 font-mono text-indigo-700">${{ '{'.$varKey.'}' }}</td>
+                            <td class="px-3 py-1.5 text-slate-500">{{ $meta['group'] }}</td>
+                            <td class="px-3 py-1.5 text-slate-800">{{ $meta['label'] }}</td>
+                            <td class="px-3 py-1.5 text-slate-500">{{ $meta['example'] }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        <x-slot:footer>
+            <x-ui.button variant="secondary" x-on:click="open = false">Tutup</x-ui.button>
+        </x-slot:footer>
+    </x-ui.modal>
+
+    {{-- Modal Preview Template HTML --}}
     <x-ui.modal
         wire:model="showTemplatePreviewModal"
         :title="'Preview Template: '.$previewTemplateName"

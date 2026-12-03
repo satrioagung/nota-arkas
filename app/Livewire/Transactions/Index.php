@@ -3,6 +3,7 @@
 namespace App\Livewire\Transactions;
 
 use App\Models\DocumentGeneration;
+use App\Models\DocumentTemplate;
 use App\Models\ImportBatch;
 use App\Models\Penyedia;
 use App\Models\Transaction;
@@ -605,6 +606,12 @@ class Index extends Component
             }
         }
 
+        $hasDocxTemplates = $this->activeInstitutionId !== null
+            && DocumentTemplate::query()
+                ->where('institution_id', $this->activeInstitutionId)
+                ->where('source_format', DocumentTemplate::FORMAT_DOCX)
+                ->exists();
+
         return view('livewire.transactions.index', [
             'transactions' => $transactions,
             'penyediaFilterOptions' => $penyediaFilterOptions,
@@ -613,6 +620,7 @@ class Index extends Component
             'years' => $years,
             'generatedDocument' => $generatedDocument,
             'generatePreviewHtml' => $generatePreviewHtml,
+            'hasDocxTemplates' => $hasDocxTemplates,
         ])->layoutData([
             'title' => 'Transaksi',
             'subtitle' => 'Daftar transaksi BKP, pemilihan cepat penyedia, dan pembuatan dokumen Nota/Honor.',

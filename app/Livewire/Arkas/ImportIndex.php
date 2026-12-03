@@ -4,8 +4,10 @@ namespace App\Livewire\Arkas;
 
 use App\Models\ImportBatch;
 use App\Models\Institution;
+use App\Models\Transaction;
 use App\Services\Arkas\ArkasImportService;
 use App\Services\Arkas\ArkasSourceReader;
+use App\Services\Arkas\ArkasSyncService;
 use App\Services\InstitutionContext;
 use App\Services\InstitutionService;
 use Illuminate\Contracts\View\View;
@@ -35,6 +37,9 @@ class ImportIndex extends Component
 
     /** @var array<string, mixed>|null */
     public ?array $preview = null;
+
+    /** @var array<string, mixed>|null */
+    public ?array $syncPreview = null;
 
     public string $selectedYear = '';
 
@@ -150,13 +155,24 @@ class ImportIndex extends Component
     {
         $this->cleanupStaged($importService);
         $this->preview = null;
+        $this->syncPreview = null;
         $this->selectedYear = '';
         $this->errorMessage = null;
         $this->dispatch('toast', message: 'Pratinjau dibatalkan dan file sementara telah dibersihkan.', type: 'info');
     }
 
+    public function confirmSync(
+        ArkasImportService $importService,
+        ArkasSyncService $syncService,
+        InstitutionService $institutionService,
+        InstitutionContext $context,
+    ): void {
+        $this->confirmImport($importService, $syncService, $institutionService, $context);
+    }
+
     public function confirmImport(
         ArkasImportService $importService,
+        ArkasSyncService $syncService,
         InstitutionService $institutionService,
         InstitutionContext $context,
     ): void {
@@ -171,13 +187,16 @@ class ImportIndex extends Component
         try {
             $institution = $this->resolveTargetInstitution($institutionService, $context);
             $year = $this->selectedYear === 'all' || $this->selectedYear === '' ? null : (int) $this->selectedYear;
+            $isSync = (bool) ($this->syncPreview['has_existing_data'] ?? false);
 
-            $batch = $importService->import(
+            $batch = $syncService->synchronize(
                 $this->stagedPath,
                 $this->originalFilename,
                 $institution,
                 $year
             );
+
+            $summary = $batch->sync_summary ?? [];
 
             $this->lastImportSummary = [
                 'batch_id' => $batch->id,
@@ -186,22 +205,63 @@ class ImportIndex extends Component
                 'academic_year' => $batch->academic_year,
                 'total_records' => $batch->total_records,
                 'imported_records' => $batch->imported_records,
+                'updated_records' => $batch->updated_records,
                 'skipped_records' => $batch->skipped_records,
+                'conflict_records' => $batch->conflict_records,
+                'missing_records' => $batch->missing_records,
+                'unchanged_records' => $summary['unchanged'] ?? 0,
+                'before_total_amount' => $summary['before_total_amount'] ?? 0,
+                'after_total_amount' => $summary['after_total_amount'] ?? 0,
+                'is_sync' => $isSync,
             ];
 
             $this->cleanupStaged($importService);
             $this->preview = null;
+            $this->syncPreview = null;
             $this->selectedYear = '';
             $this->activeInstitutionId = $context->id();
             $this->targetInstitutionId = $this->activeInstitutionId;
 
             $this->dispatch('institutions-updated');
             $this->dispatch('institution-switched', institutionId: $institution->id);
-            $this->dispatch('toast', message: "Impor selesai: {$batch->imported_records} transaksi baru disimpan, {$batch->skipped_records} dilewati.", type: 'success');
+
+            $toastMessage = $isSync
+                ? "Sinkronisasi selesai: {$batch->imported_records} baru, {$batch->updated_records} diperbarui, {$batch->conflict_records} konflik, {$batch->missing_records} hilang."
+                : "Impor selesai: {$batch->imported_records} transaksi baru disimpan, {$batch->skipped_records} dilewati.";
+
+            $this->dispatch('toast', message: $toastMessage, type: $batch->conflict_records > 0 ? 'warning' : 'success');
         } catch (Throwable $e) {
             $this->errorMessage = 'Gagal mengimpor data ARKAS: '.$e->getMessage();
             $this->dispatch('toast', message: $this->errorMessage, type: 'error');
         }
+    }
+
+    public function resolveConflictKeepManual(int $transactionId, ArkasSyncService $syncService): void
+    {
+        if (! $this->activeInstitutionId) {
+            return;
+        }
+
+        $transaction = Transaction::query()
+            ->where('institution_id', $this->activeInstitutionId)
+            ->findOrFail($transactionId);
+
+        $syncService->resolveKeepManual($transaction);
+        $this->dispatch('toast', message: "Konflik {$transaction->receipt_number} diselesaikan: edit manual dipertahankan.", type: 'success');
+    }
+
+    public function resolveConflictUseArkas(int $transactionId, ArkasSyncService $syncService): void
+    {
+        if (! $this->activeInstitutionId) {
+            return;
+        }
+
+        $transaction = Transaction::query()
+            ->where('institution_id', $this->activeInstitutionId)
+            ->findOrFail($transactionId);
+
+        $syncService->resolveUseArkas($transaction);
+        $this->dispatch('toast', message: "Konflik {$transaction->receipt_number} diselesaikan: nilai terbaru ARKAS diterapkan.", type: 'success');
     }
 
     private function loadStagedPreview(string $path, string $originalName, ArkasSourceReader $reader, bool $decrypted = false): void
@@ -238,17 +298,30 @@ class ImportIndex extends Component
     private function refreshPreview(?ArkasSourceReader $reader = null): void
     {
         if ($this->stagedPath === null || ! is_file($this->stagedPath)) {
+            $this->syncPreview = null;
+
             return;
         }
 
         $reader ??= app(ArkasSourceReader::class);
+        $syncService = app(ArkasSyncService::class);
 
         $year = $this->selectedYear === 'all' || $this->selectedYear === '' ? null : (int) $this->selectedYear;
         $institutionId = $this->targetMode === 'create_from_arkas' ? null : $this->targetInstitutionId;
 
         try {
             $this->preview = $reader->buildPreview($this->stagedPath, $year, $institutionId);
+
+            if ($institutionId !== null) {
+                $targetInst = Institution::query()->find($institutionId);
+                $this->syncPreview = $targetInst
+                    ? $syncService->compare($this->stagedPath, $targetInst, $year)
+                    : null;
+            } else {
+                $this->syncPreview = null;
+            }
         } catch (Throwable $e) {
+            $this->syncPreview = null;
             $this->errorMessage = $e->getMessage();
         }
     }
@@ -326,12 +399,32 @@ class ImportIndex extends Component
                 ->paginate(10)
             : ImportBatch::query()->whereRaw('1 = 0')->paginate(10);
 
+        $conflictTransactions = $this->activeInstitutionId
+            ? Transaction::query()
+                ->with('penyedia')
+                ->where('institution_id', $this->activeInstitutionId)
+                ->where('sync_status', 'conflict')
+                ->latest('id')
+                ->get()
+            : collect();
+
+        $missingTransactions = $this->activeInstitutionId
+            ? Transaction::query()
+                ->with('penyedia')
+                ->where('institution_id', $this->activeInstitutionId)
+                ->where('sync_status', 'missing_in_source')
+                ->latest('id')
+                ->get()
+            : collect();
+
         return view('livewire.arkas.import-index', [
             'institutions' => $institutions,
             'batches' => $batches,
+            'conflictTransactions' => $conflictTransactions,
+            'missingTransactions' => $missingTransactions,
         ])->layoutData([
-            'title' => 'Data ARKAS',
-            'subtitle' => 'Unggah file database SQLite ARKAS secara aman (read-only) untuk memetakan dan mengimpor transaksi BKP & Nota.',
+            'title' => 'Data & Sinkronisasi ARKAS',
+            'subtitle' => 'Unggah file database SQLite ARKAS secara aman (read-only) untuk impor awal maupun sinkronisasi pembaruan data tanpa menghapus edit manual.',
             'breadcrumbs' => [
                 ['label' => 'Data ARKAS'],
             ],

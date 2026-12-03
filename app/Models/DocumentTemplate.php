@@ -14,6 +14,8 @@ class DocumentTemplate extends Model
 
     public const TYPE_BKP = 'bkp';
 
+    public const TYPE_BKP_HONOR = 'bkp_honor';
+
     public const TYPE_NOTA = 'nota';
 
     public const TYPE_HONOR = 'honor';
@@ -22,12 +24,19 @@ class DocumentTemplate extends Model
 
     public const TYPE_CUSTOM = 'custom';
 
+    public const FORMAT_HTML = 'html';
+
+    public const FORMAT_DOCX = 'docx';
+
     protected $fillable = [
         'institution_id',
         'document_type',
+        'source_format',
         'template_name',
         'is_built_in',
         'field_schema',
+        'docx_path',
+        'scanned_variables',
         'configuration',
         'is_default',
     ];
@@ -37,9 +46,15 @@ class DocumentTemplate extends Model
         return [
             'is_built_in' => 'boolean',
             'field_schema' => 'array',
+            'scanned_variables' => 'array',
             'configuration' => 'array',
             'is_default' => 'boolean',
         ];
+    }
+
+    public function isDocx(): bool
+    {
+        return $this->source_format === self::FORMAT_DOCX && ! empty($this->docx_path);
     }
 
     public function penyedia(): HasMany
@@ -65,9 +80,10 @@ class DocumentTemplate extends Model
     public function typeLabel(): string
     {
         return match ($this->document_type) {
-            self::TYPE_BKP => 'BKP',
+            self::TYPE_BKP => 'BKP Belanja',
+            self::TYPE_BKP_HONOR => 'BKP Honor',
             self::TYPE_NOTA => 'Nota',
-            self::TYPE_HONOR => 'Honor',
+            self::TYPE_HONOR => 'Tanda Terima Honor',
             self::TYPE_PAKET => 'Paket',
             self::TYPE_CUSTOM => 'Kustom',
             default => strtoupper($this->document_type),

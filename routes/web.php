@@ -1,10 +1,13 @@
 <?php
 
 use App\Http\Controllers\ArkasUploadController;
+use App\Http\Controllers\BackupController;
+use App\Http\Controllers\DocumentTemplateController;
 use App\Http\Controllers\InstitutionAssetController;
 use App\Http\Controllers\TransactionAttachmentController;
 use App\Http\Controllers\TransactionDocumentController;
 use App\Livewire\Arkas\ImportIndex as ArkasImportIndex;
+use App\Livewire\Backup\Index as BackupIndex;
 use App\Livewire\Dashboard\Overview;
 use App\Livewire\Documents\Index as DocumentsIndex;
 use App\Livewire\Institutions\Index as InstitutionsIndex;
@@ -32,13 +35,24 @@ Route::get('/transaksi/{transaction}/lampiran-dokumen/{attachment}', [Transactio
     ->name('transaksi.document-attachments.show');
 Route::get('/transaksi/{transaction}/dokumen/{generation}/download', [TransactionDocumentController::class, 'download'])
     ->name('transaksi.documents.download');
+Route::get('/transaksi/{transaction}/download-docx', [DocumentTemplateController::class, 'downloadTransactionDocx'])
+    ->name('transaksi.documents.download-docx');
 
 Route::get('/master-data', MasterDataIndex::class)->name('master-data.index');
 Route::get('/master-data/penyedia/{penyedia}/stempel', [InstitutionAssetController::class, 'penyediaStamp'])
     ->name('master-data.penyedia.stamp');
 
 Route::get('/dokumen', DocumentsIndex::class)->name('dokumen.index');
+Route::get('/dokumen/starter-docx/{type}', [DocumentTemplateController::class, 'downloadStarterDocx'])
+    ->name('dokumen.starter-docx');
+Route::get('/dokumen/templates/{template}/download-docx', [DocumentTemplateController::class, 'downloadTemplateDocx'])
+    ->name('dokumen.templates.download-docx');
 
 Route::get('/pengaturan', DocumentSettingsPage::class)->name('pengaturan.index');
 Route::get('/pengaturan/assets/{institution}/{type}', [InstitutionAssetController::class, 'show'])
     ->name('pengaturan.assets.show');
+
+Route::get('/backup', BackupIndex::class)->name('backup.index');
+Route::get('/backup/{filename}/download', [BackupController::class, 'download'])
+    ->where('filename', '[A-Za-z0-9._\-]+\.zip')
+    ->name('backup.download');

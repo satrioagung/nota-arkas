@@ -187,10 +187,12 @@ class DocumentGeneratorTest extends TestCase
 
         $docService = app(TransactionDocumentService::class);
 
-        // Uji 3 gaya Nota pada HTML Preview
+        // Uji 3 gaya Nota + format default BKP baru (BUKTI KAS PENGELUARAN, 3 TTD, kotak PPn/PPh/dibukukan)
         foreach (['sederhana', 'kop_toko', 'identitas_penyedia'] as $style) {
             $previewHtml = $docService->renderPreviewHtml($tx, 'NOTA-15', ['nota_style' => $style]);
-            $this->assertStringContainsString('Bukti Kas Pengeluaran (BKP)', $previewHtml);
+            $this->assertStringContainsString('BUKTI KAS PENGELUARAN', $previewHtml);
+            $this->assertStringContainsString('Terima dari Bendahara', $previewHtml);
+            $this->assertStringContainsString('Telah dipungut :', $previewHtml);
             $this->assertStringContainsString('Seratus dua puluh lima ribu rupiah', $previewHtml);
             $this->assertStringContainsString('CV Karya Mandiri', $previewHtml);
             $this->assertStringContainsString('DejaVu Serif', $previewHtml);
@@ -258,10 +260,12 @@ class DocumentGeneratorTest extends TestCase
         $txPage->set('generateNotaStyle', 'kop_toko')->call('generateDocument');
         $this->assertSame(2, DocumentGeneration::query()->where('transaction_id', $tx->id)->count());
 
-        // Halaman /dokumen menampilkan riwayat read-only dan daftar template tanpa tombol generate per transaksi
+        // Halaman /dokumen berfokus pada Template Dokumen Utama dan Template Nota Khusus per Penyedia
         $docPage = Livewire::test(DocumentsIndex::class);
-        $docPage->assertSee('BPU25')
-            ->assertDontSee('Transaksi Siap / Menunggu Generate');
+        $docPage->assertSee('Daftar Template Dokumen Utama')
+            ->assertSee('Template Nota Khusus per Penyedia')
+            ->assertDontSee('Transaksi Siap / Menunggu Generate')
+            ->assertDontSee('Riwayat Dokumen yang Sudah Dibuat');
 
         $latestGen = DocumentGeneration::query()->where('transaction_id', $tx->id)->latest('id')->firstOrFail();
 
