@@ -166,7 +166,7 @@
                             href="{{ route('master-data.index') }}"
                             class="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
                         >
-                            <span>Edit data penyedia di Menu Master Data</span>
+                            <span>Edit data penyedia di Menu Penyedia</span>
                             <x-ui.icon name="arrow-up-right" class="h-3 w-3" />
                         </a>
                     </div>
@@ -585,6 +585,30 @@
                             icon="receipt"
                         >
                             {{ $branchInfo['tipe'] === 'perorangan' ? 'Honor Saja' : 'Nota Saja' }}
+                        </x-ui.button>
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'bast']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="file-check"
+                        >
+                            BAST
+                        </x-ui.button>
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'surat_pesanan']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="shopping-bag"
+                        >
+                            Surat Pesanan
+                        </x-ui.button>
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'surat_penawaran']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="file-spreadsheet"
+                        >
+                            Surat Penawaran
                         </x-ui.button>
                         <x-ui.button
                             href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'zip']) }}"

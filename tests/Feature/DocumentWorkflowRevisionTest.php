@@ -569,4 +569,108 @@ class DocumentWorkflowRevisionTest extends TestCase
             ->call('resetTemplateToHtml', $bkpHonorTemplate->id);
         $this->assertFalse($bkpHonorTemplate->fresh()->isDocx());
     }
+
+    public function test_bast_surat_pesanan_and_surat_penawaran_are_main_templates_with_pdf_preview_and_docx_support(): void
+    {
+        Storage::fake('local');
+
+        $institution = app(InstitutionService::class)->create([
+            'name' => 'SD BINTANG SEMBILAN',
+            'npsn' => '69985441',
+            'address' => 'Kec. Bandar Mataram, Kabupaten Lampung Tengah',
+            'principal_name' => 'EKA AMIN PAMBUDI, S.Pd',
+            'principal_nip' => '197001012000031001',
+        ]);
+
+        // Pastikan ketiga template utama baru langsung tersedia
+        $bastTpl = DocumentTemplate::query()
+            ->where('institution_id', $institution->id)
+            ->where('document_type', DocumentTemplate::TYPE_BAST)
+            ->firstOrFail();
+        $pesananTpl = DocumentTemplate::query()
+            ->where('institution_id', $institution->id)
+            ->where('document_type', DocumentTemplate::TYPE_SURAT_PESANAN)
+            ->firstOrFail();
+        $penawaranTpl = DocumentTemplate::query()
+            ->where('institution_id', $institution->id)
+            ->where('document_type', DocumentTemplate::TYPE_SURAT_PENAWARAN)
+            ->firstOrFail();
+
+        $this->assertTrue($bastTpl->isBuiltIn());
+        $this->assertTrue($pesananTpl->isBuiltIn());
+        $this->assertTrue($penawaranTpl->isBuiltIn());
+
+        // Daftar Template Dokumen Utama di /dokumen menampilkan ketiganya + bisa preview HTML
+        Livewire::test(DocumentsIndex::class)
+            ->assertSee('Berita Acara Serah Terima (BAST)')
+            ->assertSee('Surat Pesanan Barang / Jasa')
+            ->assertSee('Surat Penawaran Harga')
+            ->call('previewTemplate', $bastTpl->id)
+            ->assertSee('BERITA ACARA SERAH TERIMA')
+            ->call('previewTemplate', $pesananTpl->id)
+            ->assertSee('Mohon dapat dikirim pesanan')
+            ->call('previewTemplate', $penawaranTpl->id)
+            ->assertSee('SURAT PENAWARAN');
+
+        // Starter & export .docx untuk ketiga template bekerja
+        foreach ([$bastTpl, $pesananTpl, $penawaranTpl] as $tpl) {
+            $starter = $this->get(route('dokumen.starter-docx', $tpl->document_type))->assertOk();
+            $sFile = $starter->getFile()->getPathname();
+            $zip = new ZipArchive;
+            $this->assertTrue($zip->open($sFile) === true);
+            $zip->close();
+            @unlink($sFile);
+
+            $exported = $this->get(route('dokumen.templates.download-docx', $tpl))->assertOk();
+            $eFile = $exported->getFile()->getPathname();
+            @unlink($eFile);
+        }
+
+        // Buat transaksi & generate, lalu uji download PDF BAST, Surat Pesanan, dan Surat Penawaran
+        $toko = Penyedia::query()->create([
+            'institution_id' => $institution->id,
+            'tipe' => Penyedia::TIPE_TOKO,
+            'nama' => 'CV. Inti Sari Niaga',
+            'owner' => 'Sobari Wicaksono',
+            'hp' => '085273377167',
+            'address' => 'Jl. P Pulau Singkep No 08, Bandar Lampung',
+        ]);
+
+        $tx = Transaction::query()->create([
+            'institution_id' => $institution->id,
+            'penyedia_id' => $toko->id,
+            'academic_year' => 2026,
+            'transaction_date' => '2026-04-10',
+            'receipt_number' => 'BPU15',
+            'description' => 'TKA (Tes Kemampuan Akademik)',
+            'amount' => 1105000,
+            'status' => 'ready',
+        ]);
+
+        $tx->items()->create([
+            'item_name' => 'TKA (Tes Kemampuan Akademik)',
+            'quantity' => 13,
+            'unit' => 'Eks',
+            'unit_price' => 85000,
+            'subtotal' => 1105000,
+            'sort_order' => 1,
+        ]);
+
+        $docService = app(TransactionDocumentService::class);
+        $generation = $docService->generatePdf($tx, 'BPU15', [
+            'variant' => TransactionDocumentService::VARIANT_PAKET,
+        ]);
+
+        // Cek preview HTML & download PDF untuk BAST, Surat Pesanan, dan Surat Penawaran
+        $this->assertStringContainsString('Sobari Wicaksono', $docService->renderPreviewHtml($tx, 'BPU15', ['variant' => 'bast']));
+        $this->assertStringContainsString('TKA (Tes Kemampuan Akademik)', $docService->renderPreviewHtml($tx, 'BPU15', ['variant' => 'surat_pesanan']));
+        $this->assertStringContainsString('SURAT PENAWARAN', $docService->renderPreviewHtml($tx, 'BPU15', ['variant' => 'surat_penawaran']));
+
+        foreach (['bast', 'surat_pesanan', 'surat_penawaran'] as $variant) {
+            $res = $this->get(route('transaksi.documents.download', [$tx, $generation, 'variant' => $variant]));
+            $res->assertOk();
+            $this->assertSame('application/pdf', $res->headers->get('Content-Type'));
+            $this->assertStringStartsWith('%PDF-', (string) $res->getContent());
+        }
+    }
 }

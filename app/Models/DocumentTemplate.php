@@ -20,6 +20,12 @@ class DocumentTemplate extends Model
 
     public const TYPE_HONOR = 'honor';
 
+    public const TYPE_BAST = 'bast';
+
+    public const TYPE_SURAT_PESANAN = 'surat_pesanan';
+
+    public const TYPE_SURAT_PENAWARAN = 'surat_penawaran';
+
     public const TYPE_PAKET = 'paket';
 
     public const TYPE_CUSTOM = 'custom';
@@ -84,6 +90,9 @@ class DocumentTemplate extends Model
             self::TYPE_BKP_HONOR => 'BKP Honor',
             self::TYPE_NOTA => 'Nota',
             self::TYPE_HONOR => 'Tanda Terima Honor',
+            self::TYPE_BAST => 'BAST',
+            self::TYPE_SURAT_PESANAN => 'Surat Pesanan',
+            self::TYPE_SURAT_PENAWARAN => 'Surat Penawaran',
             self::TYPE_PAKET => 'Paket',
             self::TYPE_CUSTOM => 'Kustom',
             default => strtoupper($this->document_type),

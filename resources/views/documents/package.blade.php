@@ -21,6 +21,27 @@
         @endif
     @endif
 
+    @if (in_array('bast', $sections ?? [], true))
+        @if (in_array('bkp', $sections ?? [], true) || in_array('nota', $sections ?? [], true))
+            <div class="page-break"></div>
+        @endif
+        @include('documents.partials.bast')
+    @endif
+
+    @if (in_array('surat_pesanan', $sections ?? [], true))
+        @if (in_array('bkp', $sections ?? [], true) || in_array('nota', $sections ?? [], true) || in_array('bast', $sections ?? [], true))
+            <div class="page-break"></div>
+        @endif
+        @include('documents.partials.surat-pesanan')
+    @endif
+
+    @if (in_array('surat_penawaran', $sections ?? [], true))
+        @if (in_array('bkp', $sections ?? [], true) || in_array('nota', $sections ?? [], true) || in_array('bast', $sections ?? [], true) || in_array('surat_pesanan', $sections ?? [], true))
+            <div class="page-break"></div>
+        @endif
+        @include('documents.partials.surat-penawaran')
+    @endif
+
     @if (in_array('photos', $sections ?? [], true) && ! empty($photos))
         <div class="page-break"></div>
         @include('documents.partials.photos')

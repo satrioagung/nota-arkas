@@ -40,6 +40,44 @@
         @endif
     </div>
 
+    {{-- Tabs Lembaga & Data ARKAS --}}
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200">
+        <div class="flex items-center gap-1" role="tablist" aria-label="Tab Lembaga">
+            <button
+                type="button"
+                role="tab"
+                aria-selected="{{ $tab === 'profil' ? 'true' : 'false' }}"
+                wire:click="switchTab('profil')"
+                @class([
+                    'inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors',
+                    'border-indigo-600 text-indigo-600' => $tab === 'profil',
+                    'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700' => $tab !== 'profil',
+                ])
+            >
+                <x-ui.icon name="building-2" class="h-4 w-4" />
+                <span>Profil &amp; Konfigurasi Lembaga</span>
+            </button>
+
+            <button
+                type="button"
+                role="tab"
+                aria-selected="{{ $tab === 'arkas' ? 'true' : 'false' }}"
+                wire:click="switchTab('arkas')"
+                @class([
+                    'inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors',
+                    'border-indigo-600 text-indigo-600' => $tab === 'arkas',
+                    'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700' => $tab !== 'arkas',
+                ])
+            >
+                <x-ui.icon name="database" class="h-4 w-4" />
+                <span>Data &amp; Sinkronisasi ARKAS</span>
+            </button>
+        </div>
+    </div>
+
+    @if ($tab === 'arkas')
+        <livewire:arkas.import-index />
+    @else
     {{-- Filter & Data Table --}}
     <x-ui.card :padding="false">
         <x-slot:header>
@@ -436,4 +474,5 @@
             @endunless
         </x-slot:footer>
     </x-ui.modal>
+    @endif
 </div>

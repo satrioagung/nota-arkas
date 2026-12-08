@@ -19,6 +19,7 @@ class ArkasImportService
         private readonly ArkasDatabaseValidator $validator,
         private readonly ArkasSourceReader $reader,
         private readonly ArkasDatabaseDecryptor $decryptor,
+        private readonly ArkasLedgerSyncService $ledgerSyncService,
     ) {}
 
     public function tempDirectory(): string
@@ -123,6 +124,7 @@ class ArkasImportService
 
         try {
             return DB::transaction(function () use (
+                $sourcePath,
                 $institution,
                 $originalFilename,
                 $sourceHash,
@@ -231,6 +233,8 @@ class ArkasImportService
                     $existingSourceIds[$headerSourceTxId] = $transaction->id;
                     $importedCount++;
                 }
+
+                $this->ledgerSyncService->syncFromFile($sourcePath, $institution);
 
                 $batch->update([
                     'imported_records' => $importedCount,

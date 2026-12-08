@@ -236,6 +236,105 @@ class DocxTemplateService
             $section->addText('Jumlah Diterima : ${jumlah_rupiah} (${terbilang})');
             $section->addTextBreak(2);
             $section->addText('Kepala Sekolah: ${kepala_sekolah} (${ttd_kepsek}) ${stempel}     Bendahara: ${bendahara} (${ttd_bendahara})     Penerima: ${nama_penyedia}');
+        } elseif ($type === 'bast') {
+            $section->addText('${nama_penyedia}', ['bold' => true, 'size' => 13]);
+            $section->addText('${alamat_penyedia} | Telp: ${hp_penyedia}', ['size' => 9]);
+            $section->addText('${kota}, ${tanggal_dokumen} | Kepada Yth. Kepala ${nama_lembaga}', ['size' => 9]);
+            $section->addTextBreak(1);
+            $section->addText('BERITA ACARA SERAH TERIMA', ['bold' => true, 'size' => 13, 'underline' => 'single'], ['alignment' => Jc::CENTER]);
+            $section->addTextBreak(1);
+            $section->addText('Yang bertanda tangan di bawah ini:');
+            $section->addText('Nama          : ${kepala_sekolah}');
+            $section->addText('Nama Sekolah  : ${nama_lembaga}');
+            $section->addText('Jabatan       : Kepala Sekolah');
+            $section->addText('Alamat        : ${alamat_lembaga}');
+            $section->addText('Telp/HP       : ${telp_lembaga}');
+            $section->addTextBreak(1);
+            $section->addText('Dengan ini telah menerima barang-barang yang telah dipesan sebagai berikut:');
+
+            $table = $section->addTable(['borderSize' => 6, 'borderColor' => '111827', 'cellMargin' => 60]);
+            $table->addRow();
+            foreach (['NO' => 700, 'NAMA BARANG / URAIAN' => 3600, 'SATUAN' => 1100, 'HARGA' => 1400, 'VOL' => 900, 'JUMLAH' => 1800] as $col => $w) {
+                $table->addCell($w, ['bgColor' => 'F3F4F6'])->addText($col, ['bold' => true]);
+            }
+            $table->addRow();
+            $table->addCell(700)->addText('${item_no}');
+            $table->addCell(3600)->addText('${item_nama}');
+            $table->addCell(1100)->addText('${item_satuan}');
+            $table->addCell(1400)->addText('${item_harga}');
+            $table->addCell(900)->addText('${item_qty}');
+            $table->addCell(1800)->addText('${item_subtotal}');
+            $table->addRow();
+            $table->addCell(7700, ['gridSpan' => 5])->addText('TOTAL KESELURUHAN', ['bold' => true], ['alignment' => Jc::END]);
+            $table->addCell(1800)->addText('${jumlah_rupiah}', ['bold' => true]);
+
+            $section->addTextBreak(1);
+            $section->addText('Barang-barang tersebut telah diterima dengan kondisi baik dan sesuai dengan jumlah yang dipesan.');
+            $section->addText('Demikian berita acara ini kami buat dengan sebenarnya, untuk dapat digunakan sebagaimana mestinya.');
+            $section->addTextBreak(1);
+            $section->addText('Pengirim: ${pemilik_toko} (${stempel_toko})          Penerima: ${kepala_sekolah} (${ttd_kepsek})');
+        } elseif ($type === 'surat_pesanan') {
+            $section->addText('${nama_lembaga}', ['bold' => true, 'size' => 13], ['alignment' => Jc::CENTER]);
+            $section->addText('${alamat_lembaga} | Telp: ${telp_lembaga}', ['size' => 9], ['alignment' => Jc::CENTER]);
+            $section->addTextBreak(1);
+            $section->addText('${kota}, ${tanggal_dokumen}', [], ['alignment' => Jc::END]);
+            $section->addText('Nomor    : ${no_nota}');
+            $section->addText('Lampiran : -');
+            $section->addText('Perihal  : Pesanan ${uraian}');
+            $section->addText('Kepada Yth. Pimpinan ${nama_penyedia} di ${alamat_penyedia}');
+            $section->addTextBreak(1);
+            $section->addText('Dengan Hormat, mohon dapat dikirim pesanan dari sekolah kami, dengan rincian sebagai berikut:');
+
+            $table = $section->addTable(['borderSize' => 6, 'borderColor' => '111827', 'cellMargin' => 60]);
+            $table->addRow();
+            foreach (['NO' => 700, 'NAMA BARANG / URAIAN' => 3600, 'SATUAN' => 1100, 'HARGA' => 1400, 'VOL' => 900, 'JUMLAH' => 1800] as $col => $w) {
+                $table->addCell($w, ['bgColor' => 'F3F4F6'])->addText($col, ['bold' => true]);
+            }
+            $table->addRow();
+            $table->addCell(700)->addText('${item_no}');
+            $table->addCell(3600)->addText('${item_nama}');
+            $table->addCell(1100)->addText('${item_satuan}');
+            $table->addCell(1400)->addText('${item_harga}');
+            $table->addCell(900)->addText('${item_qty}');
+            $table->addCell(1800)->addText('${item_subtotal}');
+            $table->addRow();
+            $table->addCell(7700, ['gridSpan' => 5])->addText('TOTAL KESELURUHAN', ['bold' => true], ['alignment' => Jc::END]);
+            $table->addCell(1800)->addText('${jumlah_rupiah}', ['bold' => true]);
+
+            $section->addTextBreak(1);
+            $section->addText('Nama Pemesan : ${kepala_sekolah}');
+            $section->addText('Sekolah      : ${nama_lembaga}');
+            $section->addText('Alamat       : ${alamat_lembaga}');
+            $section->addText('Telp / HP    : ${telp_lembaga}');
+            $section->addTextBreak(1);
+            $section->addText('Demikian surat pesanan kami sampaikan dan terima kasih.');
+            $section->addText('Kepala Sekolah ${nama_lembaga}: ${kepala_sekolah} (${ttd_kepsek}) ${stempel} | NIP. ${nip_kepala_sekolah}', [], ['alignment' => Jc::END]);
+        } elseif ($type === 'surat_penawaran') {
+            $section->addText('${nama_penyedia}', ['bold' => true, 'size' => 13]);
+            $section->addText('${alamat_penyedia} | No Hp: ${hp_penyedia}', ['size' => 9]);
+            $section->addText('${kota}, ${tanggal_dokumen} | Kepada Yth. Kepala ${nama_lembaga}', ['size' => 9]);
+            $section->addTextBreak(1);
+            $section->addText('SURAT PENAWARAN', ['bold' => true, 'size' => 13, 'underline' => 'single'], ['alignment' => Jc::CENTER]);
+            $section->addTextBreak(1);
+            $section->addText('Kepada Yth. Kepala Sekolah ${nama_lembaga}, Dengan Hormat,');
+            $section->addText('Berkaitan dengan pengadaan barang menggunakan Dana BOS tahun ${tahun_anggaran}, bersama ini kami tawarkan rincian barang sebagai berikut:');
+
+            $table = $section->addTable(['borderSize' => 6, 'borderColor' => '111827', 'cellMargin' => 60]);
+            $table->addRow();
+            foreach (['NO' => 800, 'NAMA BARANG / URAIAN' => 5100, 'SATUAN' => 1500, 'HARGA' => 2100] as $col => $w) {
+                $table->addCell($w, ['bgColor' => 'F3F4F6'])->addText($col, ['bold' => true]);
+            }
+            $table->addRow();
+            $table->addCell(800)->addText('${item_no}');
+            $table->addCell(5100)->addText('${item_nama}');
+            $table->addCell(1500)->addText('${item_satuan}');
+            $table->addCell(2100)->addText('${item_harga}');
+
+            $section->addTextBreak(1);
+            $section->addText('Untuk informasi lebih lanjut dapat menghubungi marketing kami: ${pemilik_toko} (${hp_penyedia}).');
+            $section->addText('Demikian penawaran ini kami sampaikan, besar harapan kami dapat membantu pengadaan di sekolah Bapak/Ibu.');
+            $section->addTextBreak(1);
+            $section->addText('Hormat Kami: ${pemilik_toko} (${stempel_toko})', [], ['alignment' => Jc::END]);
         } else {
             // Starter BKP (Belanja atau BKP Honor sesuai $type)
             $ackText = $type === 'bkp_honor'

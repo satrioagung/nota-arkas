@@ -49,6 +49,16 @@ class Institution extends Model
         return $this->hasMany(DocumentTemplate::class);
     }
 
+    public function arkasBudgets(): HasMany
+    {
+        return $this->hasMany(ArkasBudget::class);
+    }
+
+    public function arkasLedgerEntries(): HasMany
+    {
+        return $this->hasMany(ArkasLedgerEntry::class);
+    }
+
     public function hasProtectedRecords(): bool
     {
         return $this->transactions()->exists() || $this->importBatches()->exists();

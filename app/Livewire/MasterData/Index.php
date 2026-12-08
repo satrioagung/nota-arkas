@@ -17,7 +17,7 @@ use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 #[Layout('components.layouts.app')]
-#[Title('Master Data')]
+#[Title('Penyedia')]
 class Index extends Component
 {
     use WithFileUploads;
@@ -378,10 +378,10 @@ class Index extends Component
             'relatedTransactions' => $relatedTransactions,
             'notaTemplates' => $notaTemplates,
         ])->layoutData([
-            'title' => 'Master Data Penyedia',
-            'subtitle' => 'Pengelolaan terpadu Master Penyedia (Toko & Perorangan penerima honor) per lembaga.',
+            'title' => 'Penyedia',
+            'subtitle' => 'Pengelolaan terpadu Penyedia (Toko & Perorangan penerima honor) per lembaga.',
             'breadcrumbs' => [
-                ['label' => 'Master Data'],
+                ['label' => 'Penyedia'],
             ],
         ]);
     }

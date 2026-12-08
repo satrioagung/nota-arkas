@@ -267,6 +267,7 @@ class Index extends Component
                 'show_letterhead' => $this->cfg_show_letterhead,
                 'show_signatures' => $this->cfg_show_signatures,
                 'show_stamp' => $this->cfg_show_stamp,
+                'show_store_stamp' => $this->cfg_show_store_stamp,
                 'show_nip' => $this->cfg_show_nip,
                 'kop_position' => $this->cfg_kop_position,
                 'stamp_position' => $this->cfg_stamp_position,
@@ -316,6 +317,9 @@ class Index extends Component
             DocumentTemplate::TYPE_BKP_HONOR,
             DocumentTemplate::TYPE_NOTA,
             DocumentTemplate::TYPE_HONOR,
+            DocumentTemplate::TYPE_BAST,
+            DocumentTemplate::TYPE_SURAT_PESANAN,
+            DocumentTemplate::TYPE_SURAT_PENAWARAN,
             DocumentTemplate::TYPE_CUSTOM,
         ], true) ? $defaultType : DocumentTemplate::TYPE_BKP;
         $this->docx_template_name = '';
@@ -404,6 +408,9 @@ class Index extends Component
                 DocumentTemplate::TYPE_BKP_HONOR,
                 DocumentTemplate::TYPE_NOTA,
                 DocumentTemplate::TYPE_HONOR,
+                DocumentTemplate::TYPE_BAST,
+                DocumentTemplate::TYPE_SURAT_PESANAN,
+                DocumentTemplate::TYPE_SURAT_PENAWARAN,
                 DocumentTemplate::TYPE_CUSTOM,
             ])],
             'docx_template_name' => ['required', 'string', 'max:120'],
@@ -586,6 +593,9 @@ class Index extends Component
                         DocumentTemplate::TYPE_BKP,
                         DocumentTemplate::TYPE_BKP_HONOR,
                         DocumentTemplate::TYPE_HONOR,
+                        DocumentTemplate::TYPE_BAST,
+                        DocumentTemplate::TYPE_SURAT_PESANAN,
+                        DocumentTemplate::TYPE_SURAT_PENAWARAN,
                         DocumentTemplate::TYPE_CUSTOM,
                     ])
                         ->orWhere(function ($notaQ): void {
@@ -595,7 +605,7 @@ class Index extends Component
                 })
                 ->withCount('documentAttachments')
                 ->orderByDesc('is_built_in')
-                ->orderByRaw("CASE document_type WHEN 'bkp' THEN 1 WHEN 'bkp_honor' THEN 2 WHEN 'nota' THEN 3 WHEN 'honor' THEN 4 ELSE 5 END")
+                ->orderByRaw("CASE document_type WHEN 'bkp' THEN 1 WHEN 'bkp_honor' THEN 2 WHEN 'nota' THEN 3 WHEN 'honor' THEN 4 WHEN 'bast' THEN 5 WHEN 'surat_pesanan' THEN 6 WHEN 'surat_penawaran' THEN 7 ELSE 8 END")
                 ->orderBy('id')
                 ->get();
 

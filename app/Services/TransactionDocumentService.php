@@ -33,6 +33,12 @@ class TransactionDocumentService
 
     public const VARIANT_NOTA = 'nota';
 
+    public const VARIANT_BAST = 'bast';
+
+    public const VARIANT_SURAT_PESANAN = 'surat_pesanan';
+
+    public const VARIANT_SURAT_PENAWARAN = 'surat_penawaran';
+
     /** @var list<string> */
     public const NOTA_STYLES = ['sederhana', 'kop_toko', 'identitas_penyedia'];
 
@@ -138,6 +144,21 @@ class TransactionDocumentService
             $config['nota_template_name'] = $notaTemplate->template_name;
         }
 
+        $requestedVariant = (string) ($overrides['variant'] ?? '');
+        if (in_array($requestedVariant, [self::VARIANT_BAST, self::VARIANT_SURAT_PESANAN, self::VARIANT_SURAT_PENAWARAN], true)
+            && $transaction->institution_id !== null
+        ) {
+            $procTemplate = DocumentTemplate::query()
+                ->where('institution_id', $transaction->institution_id)
+                ->where('document_type', $requestedVariant)
+                ->orderByDesc('is_default')
+                ->first();
+
+            if ($procTemplate !== null && is_array($procTemplate->configuration)) {
+                $config = array_replace_recursive($config, $procTemplate->configuration);
+            }
+        }
+
         if (isset($overrides['paper_size'])) {
             $config['paper_size'] = $overrides['paper_size'];
         }
@@ -233,6 +254,9 @@ class TransactionDocumentService
         $sections = match ($variant) {
             self::VARIANT_BKP => ['bkp'],
             self::VARIANT_NOTA => ['nota'],
+            self::VARIANT_BAST => ['bast'],
+            self::VARIANT_SURAT_PESANAN => ['surat_pesanan'],
+            self::VARIANT_SURAT_PENAWARAN => ['surat_penawaran'],
             default => array_values(array_filter([
                 'bkp',
                 'nota',
@@ -325,6 +349,30 @@ class TransactionDocumentService
                     ? 'documents.partials.honor'
                     : 'documents.partials.nota';
                 $mpdf->WriteHTML(view($notaView, $data)->render());
+                $wrotePage = true;
+            }
+
+            if (in_array('bast', $sections, true)) {
+                if ($wrotePage) {
+                    $mpdf->AddPage($orientation);
+                }
+                $mpdf->WriteHTML(view('documents.partials.bast', $data)->render());
+                $wrotePage = true;
+            }
+
+            if (in_array('surat_pesanan', $sections, true)) {
+                if ($wrotePage) {
+                    $mpdf->AddPage($orientation);
+                }
+                $mpdf->WriteHTML(view('documents.partials.surat-pesanan', $data)->render());
+                $wrotePage = true;
+            }
+
+            if (in_array('surat_penawaran', $sections, true)) {
+                if ($wrotePage) {
+                    $mpdf->AddPage($orientation);
+                }
+                $mpdf->WriteHTML(view('documents.partials.surat-penawaran', $data)->render());
                 $wrotePage = true;
             }
 
@@ -503,6 +551,9 @@ class TransactionDocumentService
         $prefix = match ($variant) {
             self::VARIANT_BKP => 'BKP',
             self::VARIANT_NOTA => $transaction->penyedia?->isPerorangan() ? 'Tanda-Terima-Honor' : 'Nota',
+            self::VARIANT_BAST => 'BAST',
+            self::VARIANT_SURAT_PESANAN => 'Surat-Pesanan',
+            self::VARIANT_SURAT_PENAWARAN => 'Surat-Penawaran',
             'zip' => 'Paket-Dokumen',
             default => $transaction->penyedia?->isPerorangan() ? 'BKP-Honor' : 'BKP-Nota',
         };
@@ -602,6 +653,9 @@ class TransactionDocumentService
         $variant = match ($template->document_type) {
             DocumentTemplate::TYPE_BKP, DocumentTemplate::TYPE_BKP_HONOR => self::VARIANT_BKP,
             DocumentTemplate::TYPE_NOTA, DocumentTemplate::TYPE_HONOR => self::VARIANT_NOTA,
+            DocumentTemplate::TYPE_BAST => self::VARIANT_BAST,
+            DocumentTemplate::TYPE_SURAT_PESANAN => self::VARIANT_SURAT_PESANAN,
+            DocumentTemplate::TYPE_SURAT_PENAWARAN => self::VARIANT_SURAT_PENAWARAN,
             default => self::VARIANT_PAKET,
         };
 
@@ -752,7 +806,14 @@ class TransactionDocumentService
 
     private function normalizeVariant(string $variant): string
     {
-        return in_array($variant, [self::VARIANT_PAKET, self::VARIANT_BKP, self::VARIANT_NOTA], true)
+        return in_array($variant, [
+            self::VARIANT_PAKET,
+            self::VARIANT_BKP,
+            self::VARIANT_NOTA,
+            self::VARIANT_BAST,
+            self::VARIANT_SURAT_PESANAN,
+            self::VARIANT_SURAT_PENAWARAN,
+        ], true)
             ? $variant
             : self::VARIANT_PAKET;
     }

@@ -11,6 +11,7 @@ use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -23,6 +24,9 @@ class Index extends Component
     public string $search = '';
 
     public string $filterLevel = '';
+
+    #[Url(as: 'tab')]
+    public string $tab = 'profil';
 
     public ?int $activeInstitutionId = null;
 
@@ -86,6 +90,14 @@ class Index extends Component
     public function mount(InstitutionContext $context): void
     {
         $this->activeInstitutionId = $context->id();
+        if (! in_array($this->tab, ['profil', 'arkas'], true)) {
+            $this->tab = 'profil';
+        }
+    }
+
+    public function switchTab(string $tab): void
+    {
+        $this->tab = in_array($tab, ['profil', 'arkas'], true) ? $tab : 'profil';
     }
 
     #[On('institution-switched')]

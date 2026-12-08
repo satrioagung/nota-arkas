@@ -46,7 +46,14 @@ class TransactionDocumentController extends Controller
             ])->deleteFileAfterSend(true);
         }
 
-        if (in_array($variant, [TransactionDocumentService::VARIANT_BKP, TransactionDocumentService::VARIANT_NOTA, TransactionDocumentService::VARIANT_PAKET], true)) {
+        if (in_array($variant, [
+            TransactionDocumentService::VARIANT_BKP,
+            TransactionDocumentService::VARIANT_NOTA,
+            TransactionDocumentService::VARIANT_PAKET,
+            TransactionDocumentService::VARIANT_BAST,
+            TransactionDocumentService::VARIANT_SURAT_PESANAN,
+            TransactionDocumentService::VARIANT_SURAT_PENAWARAN,
+        ], true)) {
             $options = ['variant' => $variant];
             if ($generation->nota_style) {
                 $options['nota_style'] = $generation->nota_style;

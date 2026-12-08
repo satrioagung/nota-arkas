@@ -22,10 +22,10 @@
             <x-ui.stat-card label="Transaksi Belum Digenerate" :value="(string) $stats['pending_tx']" icon="clock" />
         </div>
 
-        {{-- Bagian 1: Daftar Template Dokumen Utama (BKP, Nota Default, Honor, Kustom / Word .docx) --}}
+        {{-- Bagian 1: Daftar Template Dokumen Utama --}}
         <x-ui.card
             title="Daftar Template Dokumen Utama"
-            subtitle="Template standar (BKP, Nota Default, Honor) dan template kustom/Word. Penyedia yang tidak dicustom tetap memakai Nota Default."
+            subtitle="Template standar (BKP Belanja, BKP Honor, Nota Default, Honor, BAST, Surat Pesanan, Surat Penawaran) dan template kustom/Word."
             :padding="false"
         >
             <x-slot:actions>
@@ -52,6 +52,15 @@
                         </x-ui.dropdown-item>
                         <x-ui.dropdown-item href="{{ route('dokumen.starter-docx', 'honor') }}" icon="users">
                             Download Template Tanda Terima Honor (.docx)
+                        </x-ui.dropdown-item>
+                        <x-ui.dropdown-item href="{{ route('dokumen.starter-docx', 'bast') }}" icon="file-check">
+                            Download Template BAST (.docx)
+                        </x-ui.dropdown-item>
+                        <x-ui.dropdown-item href="{{ route('dokumen.starter-docx', 'surat_pesanan') }}" icon="shopping-bag">
+                            Download Template Surat Pesanan (.docx)
+                        </x-ui.dropdown-item>
+                        <x-ui.dropdown-item href="{{ route('dokumen.starter-docx', 'surat_penawaran') }}" icon="file-spreadsheet">
+                            Download Template Surat Penawaran (.docx)
                         </x-ui.dropdown-item>
                         <x-ui.dropdown-item href="{{ route('dokumen.starter-docx', 'custom') }}" icon="file-plus">
                             Download Template Kustom (.docx)
@@ -470,6 +479,12 @@
                             <input type="checkbox" wire:model="cfg_show_nip" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
                             <span>Tampilkan NIP</span>
                         </label>
+                        @if (in_array($tpl_type, ['bast', 'surat_penawaran'], true))
+                            <label class="inline-flex items-center gap-2 text-xs text-slate-700">
+                                <input type="checkbox" wire:model="cfg_show_store_stamp" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+                                <span>Tampilkan Stempel Penyedia / Toko</span>
+                            </label>
+                        @endif
                     </div>
                 </div>
             @endif
@@ -500,7 +515,10 @@
                         'bkp_honor' => 'BKP Honor',
                         'nota' => 'Nota (Khusus Penyedia)',
                         'honor' => 'Tanda Terima Honor',
-                        'custom' => 'Lampiran Kustom (BAST / Lainnya)',
+                        'bast' => 'BAST',
+                        'surat_pesanan' => 'Surat Pesanan',
+                        'surat_penawaran' => 'Surat Penawaran',
+                        'custom' => 'Lampiran Kustom Lainnya',
                     ]"
                     required
                 />

@@ -15,7 +15,8 @@ class DocumentTemplateController extends Controller
 {
     public function downloadStarterDocx(string $type, DocxTemplateService $docxService): BinaryFileResponse
     {
-        $normalized = in_array($type, ['bkp', 'bkp_honor', 'nota', 'honor', 'custom'], true) ? $type : 'bkp';
+        $allowed = ['bkp', 'bkp_honor', 'nota', 'honor', 'bast', 'surat_pesanan', 'surat_penawaran', 'custom'];
+        $normalized = in_array($type, $allowed, true) ? $type : 'bkp';
         $path = $docxService->buildStarterDocx($normalized);
 
         return response()->download($path, "contoh-template-{$normalized}.docx", [
@@ -44,7 +45,7 @@ class DocumentTemplateController extends Controller
         }
 
         // Ekspor starter .docx sesuai jenis template utama agar langsung bisa diedit di Word
-        $starterType = in_array($template->document_type, ['bkp', 'bkp_honor', 'nota', 'honor', 'custom'], true)
+        $starterType = in_array($template->document_type, ['bkp', 'bkp_honor', 'nota', 'honor', 'bast', 'surat_pesanan', 'surat_penawaran', 'custom'], true)
             ? $template->document_type
             : 'bkp';
         $starterPath = $docxService->buildStarterDocx($starterType);

@@ -407,6 +407,30 @@
                             {{ $generateBranchType === 'perorangan' ? 'Honor Saja' : 'Nota Saja' }}
                         </x-ui.button>
                         <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$generateTxId, $generatedDocument, 'variant' => 'bast']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="file-check"
+                        >
+                            BAST
+                        </x-ui.button>
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$generateTxId, $generatedDocument, 'variant' => 'surat_pesanan']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="shopping-bag"
+                        >
+                            Surat Pesanan
+                        </x-ui.button>
+                        <x-ui.button
+                            href="{{ route('transaksi.documents.download', [$generateTxId, $generatedDocument, 'variant' => 'surat_penawaran']) }}"
+                            variant="secondary"
+                            size="xs"
+                            icon="file-spreadsheet"
+                        >
+                            Surat Penawaran
+                        </x-ui.button>
+                        <x-ui.button
                             href="{{ route('transaksi.documents.download', [$generateTxId, $generatedDocument, 'variant' => 'zip']) }}"
                             variant="secondary"
                             size="xs"

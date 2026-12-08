@@ -31,22 +31,34 @@ class FoundationTest extends TestCase
         $routes = [
             'dashboard' => 'Dashboard',
             'lembaga.index' => 'Lembaga',
-            'arkas.index' => 'Data ARKAS',
+            'master-data.index' => 'Penyedia',
             'transaksi.index' => 'Transaksi',
-            'master-data.index' => 'Master Data',
+            'buku-kas.index' => 'Buku Kas',
             'dokumen.index' => 'Dokumen',
             'pengaturan.index' => 'Pengaturan',
             'backup.index' => 'Backup & Restore',
         ];
+
+        $expectedOrder = array_values($routes);
 
         foreach ($routes as $routeName => $expectedHeading) {
             $response = $this->get(route($routeName));
 
             $response->assertOk()
                 ->assertSee($expectedHeading)
-                ->assertSee('Data ARKAS')
-                ->assertSee('Master Data');
+                ->assertSee('Penyedia')
+                ->assertSee('toggleDesktopSidebar')
+                ->assertSeeInOrder($expectedOrder);
         }
+
+        // Route Data ARKAS diarahkan terpadu ke tab Data ARKAS pada halaman Lembaga
+        $this->get(route('arkas.index'))
+            ->assertRedirect(route('lembaga.index', ['tab' => 'arkas']));
+
+        $this->get(route('lembaga.index', ['tab' => 'arkas']))
+            ->assertOk()
+            ->assertSee('Data &amp; Sinkronisasi ARKAS', false)
+            ->assertSee('Riwayat Impor &amp; Sinkronisasi ARKAS', false);
     }
 
     public function test_dashboard_livewire_component_renders_empty_state_without_dummy_data(): void

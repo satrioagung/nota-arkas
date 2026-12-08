@@ -2,14 +2,15 @@
 
 use App\Http\Controllers\ArkasUploadController;
 use App\Http\Controllers\BackupController;
+use App\Http\Controllers\BukuKasController;
 use App\Http\Controllers\DocumentTemplateController;
 use App\Http\Controllers\InstitutionAssetController;
 use App\Http\Controllers\TransactionAttachmentController;
 use App\Http\Controllers\TransactionDocumentController;
-use App\Livewire\Arkas\ImportIndex as ArkasImportIndex;
 use App\Livewire\Auth\Login;
 use App\Livewire\Auth\Register;
 use App\Livewire\Backup\Index as BackupIndex;
+use App\Livewire\BukuKas\Index as BukuKasIndex;
 use App\Livewire\Dashboard\Overview;
 use App\Livewire\Documents\Index as DocumentsIndex;
 use App\Livewire\Institutions\Index as InstitutionsIndex;
@@ -41,7 +42,8 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/lembaga', InstitutionsIndex::class)->name('lembaga.index');
 
-    Route::get('/data-arkas', ArkasImportIndex::class)->name('arkas.index');
+    Route::get('/data-arkas', fn () => redirect()->route('lembaga.index', ['tab' => 'arkas']))
+        ->name('arkas.index');
     Route::post('/data-arkas/upload-chunk', [ArkasUploadController::class, 'uploadChunk'])
         ->name('arkas.upload-chunk');
 
@@ -67,6 +69,10 @@ Route::middleware('auth')->group(function () {
         ->name('dokumen.starter-docx');
     Route::get('/dokumen/templates/{template}/download-docx', [DocumentTemplateController::class, 'downloadTemplateDocx'])
         ->name('dokumen.templates.download-docx');
+
+    Route::get('/buku-kas', BukuKasIndex::class)->name('buku-kas.index');
+    Route::get('/buku-kas/download', [BukuKasController::class, 'download'])
+        ->name('buku-kas.download');
 
     Route::get('/pengaturan', DocumentSettingsPage::class)->name('pengaturan.index');
     Route::get('/pengaturan/assets/{institution}/{type}', [InstitutionAssetController::class, 'show'])

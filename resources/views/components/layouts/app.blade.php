@@ -14,14 +14,14 @@
         [
             'label' => 'Lembaga',
             'route' => 'lembaga.index',
-            'pattern' => 'lembaga.*',
+            'pattern' => ['lembaga.*', 'arkas.*'],
             'icon' => 'building-2',
         ],
         [
-            'label' => 'Data ARKAS',
-            'route' => 'arkas.index',
-            'pattern' => 'arkas.*',
-            'icon' => 'database',
+            'label' => 'Penyedia',
+            'route' => 'master-data.index',
+            'pattern' => 'master-data.*',
+            'icon' => 'store',
         ],
         [
             'label' => 'Transaksi',
@@ -30,10 +30,10 @@
             'icon' => 'receipt-text',
         ],
         [
-            'label' => 'Master Data',
-            'route' => 'master-data.index',
-            'pattern' => 'master-data.*',
-            'icon' => 'folder-kanban',
+            'label' => 'Buku Kas',
+            'route' => 'buku-kas.index',
+            'pattern' => 'buku-kas.*',
+            'icon' => 'book-open-text',
         ],
         [
             'label' => 'Dokumen',
@@ -67,7 +67,19 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
-<body class="h-full bg-slate-50 text-slate-900 antialiased" x-data="{ sidebarOpen: false }">
+<body
+    class="h-full bg-slate-50 text-slate-900 antialiased"
+    x-data="{
+        sidebarOpen: false,
+        sidebarCollapsed: (() => {
+            try { return localStorage.getItem('sidebar_collapsed') === 'true'; } catch (e) { return false; }
+        })(),
+        toggleDesktopSidebar() {
+            this.sidebarCollapsed = ! this.sidebarCollapsed;
+            try { localStorage.setItem('sidebar_collapsed', this.sidebarCollapsed ? 'true' : 'false'); } catch (e) {}
+        }
+    }"
+>
     <div class="flex min-h-full">
         {{-- Mobile Sidebar Backdrop --}}
         <div
@@ -85,11 +97,14 @@
 
         {{-- Sidebar --}}
         <aside
-            :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
-            class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white transition-transform duration-200 ease-out lg:static"
+            :class="[
+                sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+                sidebarCollapsed ? 'lg:w-0 lg:overflow-hidden lg:border-r-0 lg:opacity-0 lg:pointer-events-none' : 'lg:w-64'
+            ]"
+            class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white transition-all duration-200 ease-out lg:static"
         >
             {{-- Brand --}}
-            <div class="flex h-16 items-center justify-between border-b border-slate-100 px-5">
+            <div class="flex h-16 min-w-[16rem] items-center justify-between border-b border-slate-100 px-5">
                 <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5">
                     <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
                         <x-ui.icon name="file-spreadsheet" class="h-5 w-5" />
@@ -100,18 +115,30 @@
                     </div>
                 </a>
 
-                <button
-                    type="button"
-                    x-on:click="sidebarOpen = false"
-                    class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 lg:hidden"
-                    aria-label="Tutup menu"
-                >
-                    <x-ui.icon name="x" class="h-4 w-4" />
-                </button>
+                <div class="flex items-center gap-1">
+                    <button
+                        type="button"
+                        x-on:click="toggleDesktopSidebar()"
+                        class="hidden rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 lg:inline-flex"
+                        title="Tutup sidebar"
+                        aria-label="Tutup sidebar"
+                    >
+                        <x-ui.icon name="panel-left-close" class="h-4 w-4" />
+                    </button>
+
+                    <button
+                        type="button"
+                        x-on:click="sidebarOpen = false"
+                        class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 lg:hidden"
+                        aria-label="Tutup menu"
+                    >
+                        <x-ui.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
             </div>
 
             {{-- Navigation --}}
-            <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Menu utama">
+            <nav class="min-w-[16rem] flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Menu utama">
                 <p class="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Menu Utama
                 </p>
@@ -142,7 +169,7 @@
             </nav>
 
             {{-- Local Mode Footer --}}
-            <div class="border-t border-slate-100 p-3">
+            <div class="min-w-[16rem] border-t border-slate-100 p-3">
                 <div class="rounded-lg border border-slate-200/70 bg-slate-50/70 px-3 py-2.5">
                     <div class="flex items-center justify-between gap-2">
                         <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
@@ -170,6 +197,16 @@
                         aria-label="Buka menu navigasi"
                     >
                         <x-ui.icon name="menu" class="h-4 w-4" />
+                    </button>
+
+                    <button
+                        type="button"
+                        x-on:click="toggleDesktopSidebar()"
+                        class="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 lg:inline-flex"
+                        :title="sidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar'"
+                        :aria-label="sidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar'"
+                    >
+                        <x-ui.icon name="panel-left" class="h-4 w-4" />
                     </button>
 
                     <div class="min-w-0">

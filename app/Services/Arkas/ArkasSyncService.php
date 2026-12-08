@@ -24,6 +24,7 @@ class ArkasSyncService
         private readonly ArkasDatabaseDecryptor $decryptor,
         private readonly TransactionStatusService $statusService,
         private readonly TransactionService $transactionService,
+        private readonly ArkasLedgerSyncService $ledgerSyncService,
     ) {}
 
     /**
@@ -60,6 +61,7 @@ class ArkasSyncService
 
         try {
             return DB::transaction(function () use (
+                $sourcePath,
                 $institution,
                 $originalFilename,
                 $sourceHash,
@@ -223,6 +225,8 @@ class ArkasSyncService
                     'status' => 'completed',
                     'imported_at' => now(),
                 ]);
+
+                $this->ledgerSyncService->syncFromFile($sourcePath, $institution);
 
                 Log::info('ARKAS sinkronisasi selesai', [
                     'institution_id' => $institution->id,
