@@ -6,10 +6,33 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 class Institution extends Model
 {
     use HasFactory;
+
+    /** @var list<string> Slug yang dipesan oleh route sistem agar tidak bentrok dengan /{slug} publik */
+    public const RESERVED_PUBLIC_SLUGS = [
+        'login',
+        'register',
+        'logout',
+        'lembaga',
+        'data-arkas',
+        'transaksi',
+        'master-data',
+        'penyedia',
+        'dokumen',
+        'buku-kas',
+        'pengaturan',
+        'backup',
+        'up',
+        'livewire',
+        'build',
+        'storage',
+        'api',
+        'admin',
+    ];
 
     protected $fillable = [
         'name',
@@ -22,7 +45,37 @@ class Institution extends Model
         'principal_nip',
         'treasurer_name',
         'treasurer_nip',
+        'is_public_enabled',
+        'public_slug',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_public_enabled' => 'boolean',
+        ];
+    }
+
+    public function suggestedPublicSlug(): string
+    {
+        $base = Str::slug((string) ($this->name ?: 'sekolah'));
+        if ($base === '' || in_array($base, self::RESERVED_PUBLIC_SLUGS, true)) {
+            $base = 'sekolah-'.($this->npsn ?: $this->id ?: Str::random(4));
+        }
+
+        $candidate = $base;
+        $counter = 1;
+        while (
+            in_array($candidate, self::RESERVED_PUBLIC_SLUGS, true)
+            || self::query()->where('public_slug', $candidate)->where('id', '!=', $this->id)->exists()
+        ) {
+            $suffix = $counter === 1 && $this->npsn ? preg_replace('/[^a-z0-9]+/', '', strtolower($this->npsn)) : (string) $counter;
+            $candidate = "{$base}-{$suffix}";
+            $counter++;
+        }
+
+        return $candidate;
+    }
 
     public function setting(): HasOne
     {

@@ -553,6 +553,26 @@
                 @endif
             </div>
 
+            @if ($branchInfo['tipe'] !== 'perorangan')
+                <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                    <p class="font-semibold text-slate-800">Dokumen Pelengkap (Opsional — Ceklis jika disertakan dalam Generate PDF)</p>
+                    <div class="mt-2 flex flex-wrap gap-4">
+                        <label class="inline-flex items-center gap-2 font-medium text-slate-700">
+                            <input type="checkbox" wire:model.live="includeBast" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            <span>BAST (Serah Terima)</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 font-medium text-slate-700">
+                            <input type="checkbox" wire:model.live="includeSuratPesanan" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            <span>Surat Pesanan</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 font-medium text-slate-700">
+                            <input type="checkbox" wire:model.live="includeSuratPenawaran" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            <span>Surat Penawaran</span>
+                        </label>
+                    </div>
+                </div>
+            @endif
+
             @if ($showGeneratePreview && $generatePreviewHtml)
                 <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
                     <iframe title="Pratinjau Dokumen PDF" srcdoc="{{ $generatePreviewHtml }}" class="h-80 w-full border-0"></iframe>
@@ -586,30 +606,36 @@
                         >
                             {{ $branchInfo['tipe'] === 'perorangan' ? 'Honor Saja' : 'Nota Saja' }}
                         </x-ui.button>
-                        <x-ui.button
-                            href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'bast']) }}"
-                            variant="secondary"
-                            size="xs"
-                            icon="file-check"
-                        >
-                            BAST
-                        </x-ui.button>
-                        <x-ui.button
-                            href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'surat_pesanan']) }}"
-                            variant="secondary"
-                            size="xs"
-                            icon="shopping-bag"
-                        >
-                            Surat Pesanan
-                        </x-ui.button>
-                        <x-ui.button
-                            href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'surat_penawaran']) }}"
-                            variant="secondary"
-                            size="xs"
-                            icon="file-spreadsheet"
-                        >
-                            Surat Penawaran
-                        </x-ui.button>
+                        @if (in_array('bast', $generatedVariants, true))
+                            <x-ui.button
+                                href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'bast']) }}"
+                                variant="secondary"
+                                size="xs"
+                                icon="file-check"
+                            >
+                                BAST
+                            </x-ui.button>
+                        @endif
+                        @if (in_array('surat_pesanan', $generatedVariants, true))
+                            <x-ui.button
+                                href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'surat_pesanan']) }}"
+                                variant="secondary"
+                                size="xs"
+                                icon="shopping-bag"
+                            >
+                                Surat Pesanan
+                            </x-ui.button>
+                        @endif
+                        @if (in_array('surat_penawaran', $generatedVariants, true))
+                            <x-ui.button
+                                href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'surat_penawaran']) }}"
+                                variant="secondary"
+                                size="xs"
+                                icon="file-spreadsheet"
+                            >
+                                Surat Penawaran
+                            </x-ui.button>
+                        @endif
                         <x-ui.button
                             href="{{ route('transaksi.documents.download', [$transaction, $generatedDocument, 'variant' => 'zip']) }}"
                             variant="secondary"

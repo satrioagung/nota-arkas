@@ -251,18 +251,28 @@ class TransactionDocumentService
             ->values();
 
         $variant = $this->normalizeVariant($options['variant'] ?? self::VARIANT_PAKET);
+        $extraVariants = array_values(array_intersect(
+            [self::VARIANT_BAST, self::VARIANT_SURAT_PESANAN, self::VARIANT_SURAT_PENAWARAN],
+            is_array($options['included_variants'] ?? null) ? $options['included_variants'] : []
+        ));
+        if (($branchInfo['branch'] ?? self::BRANCH_NOTA) === self::BRANCH_HONOR) {
+            $extraVariants = [];
+        }
+
         $sections = match ($variant) {
             self::VARIANT_BKP => ['bkp'],
             self::VARIANT_NOTA => ['nota'],
             self::VARIANT_BAST => ['bast'],
             self::VARIANT_SURAT_PESANAN => ['surat_pesanan'],
             self::VARIANT_SURAT_PENAWARAN => ['surat_penawaran'],
-            default => array_values(array_filter([
-                'bkp',
-                'nota',
-                $photos !== [] ? 'photos' : null,
-                $customAttachments->isNotEmpty() ? 'custom' : null,
-            ])),
+            default => array_values(array_filter(array_merge(
+                ['bkp', 'nota'],
+                $extraVariants,
+                [
+                    $photos !== [] ? 'photos' : null,
+                    $customAttachments->isNotEmpty() ? 'custom' : null,
+                ]
+            ))),
         };
 
         return [
@@ -277,6 +287,7 @@ class TransactionDocumentService
                 'photos' => $photos,
                 'customAttachments' => $customAttachments,
                 'sections' => $sections,
+                'included_complementary' => $extraVariants,
                 'variant' => $variant,
                 'isBrowserPreview' => $forBrowserPreview,
                 'docNumber' => $docNumber,
@@ -404,6 +415,8 @@ class TransactionDocumentService
                 'page_count' => $pageCount,
                 'photo_count' => count($data['photos']),
                 'attachment_count' => $data['customAttachments']->count(),
+                'sections' => $data['sections'],
+                'included_complementary' => $data['included_complementary'],
                 'config' => $config,
                 'branch' => $data['branch'],
                 'doc_number' => $data['docNumber'],
@@ -467,6 +480,8 @@ class TransactionDocumentService
                     'page_count' => $rendered['page_count'],
                     'photo_count' => $rendered['photo_count'],
                     'attachment_count' => $rendered['attachment_count'] ?? 0,
+                    'included_sections' => $rendered['sections'] ?? ['bkp', 'nota'],
+                    'included_complementary' => $rendered['included_complementary'] ?? [],
                     'nota_template_id' => $rendered['config']['nota_template_id'] ?? null,
                     'file_size' => strlen($rendered['binary']),
                 ],
@@ -478,6 +493,61 @@ class TransactionDocumentService
 
             return $generation;
         });
+    }
+
+    /**
+     * Daftar varian dokumen utama & pelengkap yang benar-benar sudah digenerate untuk transaksi ini.
+     *
+     * @return list<string>
+     */
+    public function getAvailableGeneratedVariants(Transaction $transaction): array
+    {
+        $transaction->loadMissing('documentGenerations');
+
+        if ($transaction->documentGenerations->isEmpty()) {
+            return [];
+        }
+
+        $variants = [];
+        foreach ($transaction->documentGenerations as $gen) {
+            $pkgVariant = $gen->package_variant ?: self::VARIANT_PAKET;
+            $meta = is_array($gen->metadata) ? $gen->metadata : [];
+
+            if ($pkgVariant === self::VARIANT_PAKET) {
+                $variants[self::VARIANT_BKP] = true;
+                $variants[self::VARIANT_NOTA] = true;
+
+                $extras = is_array($meta['included_complementary'] ?? null)
+                    ? $meta['included_complementary']
+                    : [];
+                foreach ($extras as $extra) {
+                    if (in_array($extra, [self::VARIANT_BAST, self::VARIANT_SURAT_PESANAN, self::VARIANT_SURAT_PENAWARAN], true)) {
+                        $variants[$extra] = true;
+                    }
+                }
+
+                $variants[self::VARIANT_PAKET] = true;
+            } elseif (in_array($pkgVariant, [
+                self::VARIANT_BKP,
+                self::VARIANT_NOTA,
+                self::VARIANT_BAST,
+                self::VARIANT_SURAT_PESANAN,
+                self::VARIANT_SURAT_PENAWARAN,
+            ], true)) {
+                $variants[$pkgVariant] = true;
+            }
+        }
+
+        $order = [
+            self::VARIANT_BKP,
+            self::VARIANT_NOTA,
+            self::VARIANT_BAST,
+            self::VARIANT_SURAT_PESANAN,
+            self::VARIANT_SURAT_PENAWARAN,
+            self::VARIANT_PAKET,
+        ];
+
+        return array_values(array_filter($order, static fn (string $key): bool => isset($variants[$key])));
     }
 
     /**

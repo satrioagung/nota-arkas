@@ -99,6 +99,12 @@ class Show extends Component
 
     public bool $showGeneratePreview = false;
 
+    public bool $includeBast = false;
+
+    public bool $includeSuratPesanan = false;
+
+    public bool $includeSuratPenawaran = false;
+
     public ?int $generatedDocumentId = null;
 
     public function mount(
@@ -263,6 +269,10 @@ class Show extends Component
 
         $this->generateDocNumber = $latest?->doc_number ?: $branch['default_doc_number'];
         $this->generateNotaStyle = $latest?->nota_style ?: (string) ($config['nota_style'] ?? 'kop_toko');
+        $included = is_array($latest?->metadata['included_complementary'] ?? null) ? $latest->metadata['included_complementary'] : [];
+        $this->includeBast = in_array(TransactionDocumentService::VARIANT_BAST, $included, true);
+        $this->includeSuratPesanan = in_array(TransactionDocumentService::VARIANT_SURAT_PESANAN, $included, true);
+        $this->includeSuratPenawaran = in_array(TransactionDocumentService::VARIANT_SURAT_PENAWARAN, $included, true);
         $this->showGeneratePreview = false;
         $this->generatedDocumentId = $latest?->id;
         $this->showGenerateModal = true;
@@ -280,9 +290,16 @@ class Show extends Component
             'generateNotaStyle' => ['required', Rule::in(TransactionDocumentService::NOTA_STYLES)],
         ]);
 
+        $includedVariants = array_keys(array_filter([
+            TransactionDocumentService::VARIANT_BAST => $this->includeBast,
+            TransactionDocumentService::VARIANT_SURAT_PESANAN => $this->includeSuratPesanan,
+            TransactionDocumentService::VARIANT_SURAT_PENAWARAN => $this->includeSuratPenawaran,
+        ]));
+
         $generation = $documentService->generatePdf($this->transaction, $validated['generateDocNumber'] ?? null, [
             'variant' => TransactionDocumentService::VARIANT_PAKET,
             'nota_style' => $validated['generateNotaStyle'],
+            'included_variants' => $includedVariants,
         ]);
         $this->generatedDocumentId = $generation->id;
         $this->transaction->refresh();
@@ -568,9 +585,16 @@ class Show extends Component
 
         $generatePreviewHtml = null;
         if ($this->showGenerateModal && $this->showGeneratePreview) {
+            $includedVariants = array_keys(array_filter([
+                TransactionDocumentService::VARIANT_BAST => $this->includeBast,
+                TransactionDocumentService::VARIANT_SURAT_PESANAN => $this->includeSuratPesanan,
+                TransactionDocumentService::VARIANT_SURAT_PENAWARAN => $this->includeSuratPenawaran,
+            ]));
+
             $generatePreviewHtml = $documentService->renderPreviewHtml($this->transaction, $this->generateDocNumber, [
                 'variant' => TransactionDocumentService::VARIANT_PAKET,
                 'nota_style' => $this->generateNotaStyle,
+                'included_variants' => $includedVariants,
             ]);
         }
 
@@ -596,6 +620,7 @@ class Show extends Component
             'penyediaComboboxItems' => $penyediaComboboxItems,
             'previewPhoto' => $previewPhoto,
             'generatedDocument' => $generatedDocument,
+            'generatedVariants' => $documentService->getAvailableGeneratedVariants($this->transaction),
             'generatePreviewHtml' => $generatePreviewHtml,
             'customTemplates' => $customTemplates,
             'selectedCustomTemplate' => $selectedCustomTemplate,

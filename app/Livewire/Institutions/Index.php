@@ -7,6 +7,7 @@ use App\Services\InstitutionContext;
 use App\Services\InstitutionService;
 use DomainException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -87,12 +88,18 @@ class Index extends Component
 
     public int $deletingProtectedBatchCount = 0;
 
+    // Publikasi Transparansi Publik
+    public bool $isPublicEnabled = false;
+
+    public string $publicSlug = '';
+
     public function mount(InstitutionContext $context): void
     {
         $this->activeInstitutionId = $context->id();
         if (! in_array($this->tab, ['profil', 'arkas'], true)) {
             $this->tab = 'profil';
         }
+        $this->loadPublicSettings();
     }
 
     public function switchTab(string $tab): void
@@ -104,6 +111,73 @@ class Index extends Component
     public function syncActiveInstitution(InstitutionContext $context): void
     {
         $this->activeInstitutionId = $context->id();
+        $this->loadPublicSettings();
+    }
+
+    private function loadPublicSettings(): void
+    {
+        $inst = $this->activeInstitutionId ? Institution::query()->find($this->activeInstitutionId) : null;
+        if ($inst === null) {
+            $this->isPublicEnabled = false;
+            $this->publicSlug = '';
+
+            return;
+        }
+
+        $this->isPublicEnabled = (bool) $inst->is_public_enabled;
+        $this->publicSlug = (string) ($inst->public_slug ?: $inst->suggestedPublicSlug());
+    }
+
+    public function savePublicSettings(InstitutionContext $context): void
+    {
+        $active = $context->active();
+        if ($active === null) {
+            return;
+        }
+
+        $restrictedId = $context->restrictedInstitutionId();
+        abort_if($restrictedId !== null && $active->id !== $restrictedId, 403);
+
+        $normalized = Str::slug(trim($this->publicSlug));
+        if ($normalized === '') {
+            $normalized = $active->suggestedPublicSlug();
+        }
+        $this->publicSlug = $normalized;
+
+        $this->validate([
+            'publicSlug' => [
+                'required',
+                'string',
+                'min:3',
+                'max:100',
+                'regex:/^[a-z0-9-]+$/',
+                Rule::notIn(Institution::RESERVED_PUBLIC_SLUGS),
+                Rule::unique('institutions', 'public_slug')->ignore($active->id),
+            ],
+        ], [
+            'publicSlug.required' => 'Slug URL publikasi wajib diisi.',
+            'publicSlug.min' => 'Slug URL minimal 3 karakter.',
+            'publicSlug.regex' => 'Slug URL hanya boleh berisi huruf kecil, angka, dan tanda hubung (-).',
+            'publicSlug.not_in' => 'Slug tersebut menggunakan nama route sistem. Gunakan nama lain.',
+            'publicSlug.unique' => 'Slug URL sudah digunakan oleh lembaga lain.',
+        ]);
+
+        $active->update([
+            'is_public_enabled' => $this->isPublicEnabled,
+            'public_slug' => $this->publicSlug,
+        ]);
+
+        $statusLabel = $this->isPublicEnabled
+            ? "Halaman publikasi diaktifkan pada /{$this->publicSlug}."
+            : 'Halaman publikasi dinonaktifkan.';
+
+        $this->dispatch('toast', message: $statusLabel, type: 'success');
+    }
+
+    public function togglePublicPublication(InstitutionContext $context): void
+    {
+        $this->isPublicEnabled = ! $this->isPublicEnabled;
+        $this->savePublicSettings($context);
     }
 
     public function updatedSearch(): void

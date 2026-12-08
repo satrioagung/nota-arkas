@@ -73,6 +73,12 @@ class Index extends Component
 
     public bool $showGeneratePreview = false;
 
+    public bool $includeBast = false;
+
+    public bool $includeSuratPesanan = false;
+
+    public bool $includeSuratPenawaran = false;
+
     public ?int $generatedDocumentId = null;
 
     // FR-11: Modal Generate Semua + Pilihan Unduhan
@@ -265,6 +271,12 @@ class Index extends Component
         $this->generateDocNumber = $latestGeneration?->doc_number ?: $branch['default_doc_number'];
         $this->generatePenyediaName = $transaction->penyedia?->nama ?? '-';
         $this->generateNotaStyle = $latestGeneration?->nota_style ?: (string) ($config['nota_style'] ?? 'kop_toko');
+        $included = is_array($latestGeneration?->metadata['included_complementary'] ?? null)
+            ? $latestGeneration->metadata['included_complementary']
+            : [];
+        $this->includeBast = in_array(TransactionDocumentService::VARIANT_BAST, $included, true);
+        $this->includeSuratPesanan = in_array(TransactionDocumentService::VARIANT_SURAT_PESANAN, $included, true);
+        $this->includeSuratPenawaran = in_array(TransactionDocumentService::VARIANT_SURAT_PENAWARAN, $included, true);
         $this->showGeneratePreview = false;
         $this->generatedDocumentId = $latestGeneration?->id;
         $this->showGenerateModal = true;
@@ -290,9 +302,16 @@ class Index extends Component
             ->where('institution_id', $this->activeInstitutionId)
             ->findOrFail($this->generateTxId);
 
+        $includedVariants = array_keys(array_filter([
+            TransactionDocumentService::VARIANT_BAST => $this->includeBast,
+            TransactionDocumentService::VARIANT_SURAT_PESANAN => $this->includeSuratPesanan,
+            TransactionDocumentService::VARIANT_SURAT_PENAWARAN => $this->includeSuratPenawaran,
+        ]));
+
         $generation = $documentService->generatePdf($transaction, $validated['generateDocNumber'] ?? null, [
             'variant' => TransactionDocumentService::VARIANT_PAKET,
             'nota_style' => $validated['generateNotaStyle'],
+            'included_variants' => $includedVariants,
         ]);
         $this->generatedDocumentId = $generation->id;
 
@@ -592,17 +611,28 @@ class Index extends Component
             : null;
 
         $generatePreviewHtml = null;
-        if ($this->showGenerateModal && $this->showGeneratePreview && $this->generateTxId !== null && $this->activeInstitutionId !== null) {
+        $generatedVariants = [];
+        if ($this->showGenerateModal && $this->generateTxId !== null && $this->activeInstitutionId !== null) {
             $previewTx = Transaction::query()
-                ->with(['institution.setting', 'penyedia', 'items', 'attachments'])
+                ->with(['institution.setting', 'penyedia', 'items', 'attachments', 'documentGenerations'])
                 ->where('institution_id', $this->activeInstitutionId)
                 ->find($this->generateTxId);
 
             if ($previewTx !== null) {
-                $generatePreviewHtml = $documentService->renderPreviewHtml($previewTx, $this->generateDocNumber, [
-                    'variant' => TransactionDocumentService::VARIANT_PAKET,
-                    'nota_style' => $this->generateNotaStyle,
-                ]);
+                $generatedVariants = $documentService->getAvailableGeneratedVariants($previewTx);
+                if ($this->showGeneratePreview) {
+                    $includedVariants = array_keys(array_filter([
+                        TransactionDocumentService::VARIANT_BAST => $this->includeBast,
+                        TransactionDocumentService::VARIANT_SURAT_PESANAN => $this->includeSuratPesanan,
+                        TransactionDocumentService::VARIANT_SURAT_PENAWARAN => $this->includeSuratPenawaran,
+                    ]));
+
+                    $generatePreviewHtml = $documentService->renderPreviewHtml($previewTx, $this->generateDocNumber, [
+                        'variant' => TransactionDocumentService::VARIANT_PAKET,
+                        'nota_style' => $this->generateNotaStyle,
+                        'included_variants' => $includedVariants,
+                    ]);
+                }
             }
         }
 
@@ -619,6 +649,7 @@ class Index extends Component
             'needsReviewCount' => $needsReviewCount,
             'years' => $years,
             'generatedDocument' => $generatedDocument,
+            'generatedVariants' => $generatedVariants,
             'generatePreviewHtml' => $generatePreviewHtml,
             'hasDocxTemplates' => $hasDocxTemplates,
         ])->layoutData([

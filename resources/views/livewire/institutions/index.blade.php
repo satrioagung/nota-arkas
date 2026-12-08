@@ -78,6 +78,86 @@
     @if ($tab === 'arkas')
         <livewire:arkas.import-index />
     @else
+    {{-- Pengaturan Halaman Publikasi Transparansi --}}
+    @if ($activeInstitution)
+        <x-ui.card
+            title="Halaman Publikasi Transparansi Publik"
+            subtitle="Secara default halaman ini nonaktif. Aktifkan hanya saat ingin membuka akses baca laporan ke publik tanpa login."
+        >
+            <x-slot:actions>
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($isPublicEnabled && $activeInstitution->public_slug)
+                        <x-ui.badge variant="success" dot>Publik Aktif</x-ui.badge>
+                        <a
+                            href="{{ route('publikasi.show', ['slug' => $activeInstitution->public_slug]) }}"
+                            target="_blank"
+                            rel="noopener"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                        >
+                            <x-ui.icon name="external-link" class="h-3.5 w-3.5" />
+                            Buka Halaman Publik
+                        </a>
+                    @else
+                        <x-ui.badge variant="neutral">Nonaktif (Privat)</x-ui.badge>
+                    @endif
+
+                    <button
+                        type="button"
+                        wire:click="togglePublicPublication"
+                        @class([
+                            'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white transition',
+                            'bg-rose-600 hover:bg-rose-700' => $isPublicEnabled,
+                            'bg-emerald-600 hover:bg-emerald-700' => ! $isPublicEnabled,
+                        ])
+                    >
+                        <x-ui.icon :name="$isPublicEnabled ? 'eye-off' : 'globe'" class="h-3.5 w-3.5" />
+                        {{ $isPublicEnabled ? 'Matikan Publikasi' : 'Aktifkan Publikasi' }}
+                    </button>
+                </div>
+            </x-slot:actions>
+
+            <form wire:submit="savePublicSettings" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div class="flex-1">
+                    <label for="publicSlug" class="block text-xs font-semibold text-slate-700">
+                        Alamat URL Publik Sekolah
+                    </label>
+                    <div class="mt-1 flex rounded-lg border border-slate-300 bg-white shadow-xs focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500">
+                        <span class="inline-flex items-center border-r border-slate-200 bg-slate-50 px-3 text-xs text-slate-500">
+                            {{ url('/') }}/
+                        </span>
+                        <input
+                            id="publicSlug"
+                            type="text"
+                            wire:model="publicSlug"
+                            placeholder="nama-sekolah"
+                            class="block w-full rounded-r-lg border-0 bg-transparent px-3 py-2 text-xs font-medium text-slate-900 focus:ring-0"
+                        />
+                    </div>
+                    @error('publicSlug')
+                        <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <x-ui.button type="submit" variant="secondary" size="sm" icon="save">
+                        Simpan URL
+                    </x-ui.button>
+                    @if ($isPublicEnabled && $activeInstitution->public_slug)
+                        <button
+                            type="button"
+                            x-data="{ copied: false }"
+                            x-on:click="navigator.clipboard?.writeText(@js(route('publikasi.show', ['slug' => $activeInstitution->public_slug]))); copied = true; setTimeout(() => copied = false, 2000)"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                            <x-ui.icon name="copy" class="h-3.5 w-3.5" />
+                            <span x-text="copied ? 'Tersalin!' : 'Salin Link'">Salin Link</span>
+                        </button>
+                    @endif
+                </div>
+            </form>
+        </x-ui.card>
+    @endif
+
     {{-- Filter & Data Table --}}
     <x-ui.card :padding="false">
         <x-slot:header>

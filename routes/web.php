@@ -5,6 +5,7 @@ use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BukuKasController;
 use App\Http\Controllers\DocumentTemplateController;
 use App\Http\Controllers\InstitutionAssetController;
+use App\Http\Controllers\PublicTransparencyController;
 use App\Http\Controllers\TransactionAttachmentController;
 use App\Http\Controllers\TransactionDocumentController;
 use App\Livewire\Auth\Login;
@@ -15,6 +16,7 @@ use App\Livewire\Dashboard\Overview;
 use App\Livewire\Documents\Index as DocumentsIndex;
 use App\Livewire\Institutions\Index as InstitutionsIndex;
 use App\Livewire\MasterData\Index as MasterDataIndex;
+use App\Livewire\Public\TransparencyPortal;
 use App\Livewire\Settings\DocumentSettingsPage;
 use App\Livewire\Transactions\Index as TransactionsIndex;
 use App\Livewire\Transactions\Show as TransactionsShow;
@@ -83,3 +85,21 @@ Route::middleware('auth')->group(function () {
         ->where('filename', '[A-Za-z0-9._\-]+\.zip')
         ->name('backup.download');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Halaman Publikasi Transparansi Publik (Tanpa Login, Aktif Sesuai Setting Lembaga)
+|--------------------------------------------------------------------------
+*/
+Route::prefix('{slug}')
+    ->where(['slug' => '[a-z0-9-]+'])
+    ->group(function () {
+        Route::get('/logo', [PublicTransparencyController::class, 'logo'])->name('publikasi.logo');
+        Route::get('/transaksi/{transaction}/dokumen/{variant}', [PublicTransparencyController::class, 'transactionDocument'])
+            ->name('publikasi.transaction.document');
+        Route::get('/transaksi/{transaction}/foto/{attachment}', [PublicTransparencyController::class, 'transactionPhoto'])
+            ->name('publikasi.transaction.photo');
+        Route::get('/transaksi/{transaction}/lampiran/{attachment}', [PublicTransparencyController::class, 'transactionCustomAttachment'])
+            ->name('publikasi.transaction.custom-attachment');
+        Route::get('/', TransparencyPortal::class)->name('publikasi.show');
+    });
