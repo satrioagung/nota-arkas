@@ -39,9 +39,9 @@ class Login extends Component
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
         ], [
-            'email.required' => 'Email akun ARKAS wajib diisi.',
+            'email.required' => 'Email akun wajib diisi.',
             'email.email' => 'Format email tidak valid.',
-            'password.required' => 'Password akun ARKAS wajib diisi.',
+            'password.required' => 'Password akun wajib diisi.',
         ]);
 
         $authService->attemptLogin($this->email, $this->password, $this->remember);

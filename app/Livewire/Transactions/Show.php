@@ -11,6 +11,7 @@ use App\Models\TransactionDocumentAttachment;
 use App\Models\TransactionItem;
 use App\Services\Arkas\ArkasSyncService;
 use App\Services\InstitutionContext;
+use App\Services\ManualLedgerService;
 use App\Services\TransactionAttachmentService;
 use App\Services\TransactionDocumentService;
 use App\Services\TransactionService;
@@ -491,6 +492,22 @@ class Show extends Component
             $this->transaction = $transactionService->resetToArkasSource($this->transaction);
             $this->syncFormFields($transactionService);
             $this->dispatch('toast', message: 'Transaksi dikembalikan ke data asli ARKAS.', type: 'success');
+        } catch (Throwable $e) {
+            $this->dispatch('toast', message: $e->getMessage(), type: 'error');
+        }
+    }
+
+    public function deleteManualTransaction(ManualLedgerService $ledgerService): void
+    {
+        try {
+            $ledgerService->deleteManualTransaction($this->transaction);
+
+            session()->flash('toast', [
+                'message' => 'Transaksi manual berhasil dihapus.',
+                'type' => 'success',
+            ]);
+
+            $this->redirect(route('transaksi.index'), navigate: false);
         } catch (Throwable $e) {
             $this->dispatch('toast', message: $e->getMessage(), type: 'error');
         }

@@ -139,8 +139,27 @@
                         </p>
                     </div>
 
-                    {{-- FR-2 & FR-11: Generate Semua + Page Size Selector --}}
-                    <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                    {{-- FR-2 & FR-11: Generate Semua + Input/Impor Manual (khusus Non-ARKAS) + Page Size --}}
+                    <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                        @if ($isManualMode)
+                            <x-ui.button
+                                variant="secondary"
+                                size="sm"
+                                icon="file-spreadsheet"
+                                href="{{ route('lembaga.index', ['tab' => 'arkas']) }}"
+                            >
+                                Impor Excel
+                            </x-ui.button>
+                            <x-ui.button
+                                variant="success"
+                                size="sm"
+                                icon="plus"
+                                wire:click="openCreateManualModal"
+                            >
+                                Tambah Transaksi
+                            </x-ui.button>
+                        @endif
+
                         <x-ui.button
                             variant="primary"
                             size="sm"
@@ -174,12 +193,25 @@
                     <x-ui.empty-state
                         icon="receipt-text"
                         title="Tidak ada transaksi ditemukan"
-                        description="Belum ada transaksi impor ARKAS untuk lembaga ini atau tidak ada data yang cocok dengan filter."
+                        :description="$isManualMode
+                            ? 'Belum ada transaksi belanja untuk lembaga Non-ARKAS ini. Tambahkan transaksi manual atau impor dari template Excel.'
+                            : 'Belum ada transaksi impor ARKAS untuk lembaga ini atau tidak ada data yang cocok dengan filter.'"
                     >
                         <x-slot:action>
-                            <x-ui.button href="{{ route('arkas.index') }}" variant="primary" icon="database">
-                                Impor Database ARKAS
-                            </x-ui.button>
+                            @if ($isManualMode)
+                                <div class="flex flex-wrap justify-center gap-2">
+                                    <x-ui.button variant="primary" icon="plus" wire:click="openCreateManualModal">
+                                        Tambah Transaksi Manual
+                                    </x-ui.button>
+                                    <x-ui.button href="{{ route('lembaga.index', ['tab' => 'arkas']) }}" variant="secondary" icon="file-spreadsheet">
+                                        Impor Excel (.xlsx)
+                                    </x-ui.button>
+                                </div>
+                            @else
+                                <x-ui.button href="{{ route('arkas.index') }}" variant="primary" icon="database">
+                                    Impor Database ARKAS
+                                </x-ui.button>
+                            @endif
                         </x-slot:action>
                     </x-ui.empty-state>
                 </div>
@@ -631,4 +663,102 @@
             </div>
         @endif
     </x-ui.modal>
+
+    {{-- Modal Tambah Transaksi Manual (khusus Lembaga Non-ARKAS) --}}
+    @if ($isManualMode)
+    <x-ui.modal
+        wire:model="showCreateManualModal"
+        title="Tambah Transaksi Manual (Non-ARKAS)"
+        subtitle="Otomatis masuk ke daftar BKP/Nota dan sinkron ke Buku Kas."
+        maxWidth="3xl"
+    >
+        <form wire:submit="saveManualTransaction" class="space-y-4">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <x-ui.input wire:model="manualTxDate" name="manualTxDate" type="date" label="Tanggal Transaksi" required />
+                <x-ui.input wire:model="manualReceiptNumber" name="manualReceiptNumber" label="No. Bukti" placeholder="BPU01 / BNU01" />
+                <x-ui.select
+                    wire:model="manualBudgetId"
+                    name="manualBudgetId"
+                    label="Sumber Dana"
+                    placeholder="Otomatis / Default"
+                    :options="$budgetOptions"
+                />
+                <x-ui.select
+                    wire:model="manualPaymentMethod"
+                    name="manualPaymentMethod"
+                    label="Metode Pembayaran"
+                    :options="['tunai' => 'Kas Tunai (BPU)', 'non_tunai' => 'Transfer Bank / Non-Tunai (BNU)']"
+                />
+                <x-ui.select
+                    wire:model="manualBelanjaType"
+                    name="manualBelanjaType"
+                    label="Klasifikasi Belanja (SPTJM)"
+                    :options="['operasi' => 'Belanja Operasi', 'modal' => 'Belanja Modal / Konstruksi / Aset']"
+                />
+                <x-ui.select
+                    wire:model="manualPenyediaId"
+                    name="manualPenyediaId"
+                    label="Penyedia / Penerima (Opsional)"
+                    placeholder="Pilih penyedia nanti/sekarang"
+                    :options="$penyediaFilterOptions"
+                />
+            </div>
+
+            <x-ui.input
+                wire:model="manualDescription"
+                name="manualDescription"
+                label="Uraian Transaksi"
+                placeholder="Contoh: Pembelian Bahan Bangunan / Pembayaran Upah Tukang"
+                required
+            />
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <p class="text-xs font-semibold text-slate-800">Rincian Item Barang / Jasa</p>
+                    <button
+                        type="button"
+                        wire:click="addManualItemRow"
+                        class="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                    >
+                        + Baris Item
+                    </button>
+                </div>
+
+                @foreach ($manualItems as $idx => $mItem)
+                    <div class="grid grid-cols-12 items-end gap-2 rounded-lg border border-slate-200 bg-white p-2.5" wire:key="manual-item-{{ $idx }}">
+                        <div class="col-span-12 sm:col-span-5">
+                            <x-ui.input wire:model="manualItems.{{ $idx }}.item_name" label="Nama Barang / Jasa" required />
+                        </div>
+                        <div class="col-span-4 sm:col-span-2">
+                            <x-ui.input wire:model="manualItems.{{ $idx }}.quantity" type="number" step="0.001" label="Qty" required />
+                        </div>
+                        <div class="col-span-4 sm:col-span-2">
+                            <x-ui.input wire:model="manualItems.{{ $idx }}.unit" label="Satuan" />
+                        </div>
+                        <div class="col-span-4 sm:col-span-2">
+                            <x-ui.input wire:model="manualItems.{{ $idx }}.unit_price" type="number" step="1" label="Harga (Rp)" required />
+                        </div>
+                        <div class="col-span-12 flex justify-end sm:col-span-1">
+                            @if (count($manualItems) > 1)
+                                <button
+                                    type="button"
+                                    wire:click="removeManualItemRow({{ $idx }})"
+                                    class="rounded-md p-2 text-rose-600 hover:bg-rose-50"
+                                    title="Hapus baris"
+                                >
+                                    <x-ui.icon name="trash-2" class="h-4 w-4" />
+                                </button>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <x-ui.button variant="secondary" x-on:click="open = false">Batal</x-ui.button>
+                <x-ui.button type="submit" variant="primary" icon="save">Simpan Transaksi</x-ui.button>
+            </div>
+        </form>
+    </x-ui.modal>
+    @endif
 </div>

@@ -8,7 +8,8 @@
 
     $rawDate = $effective['nota']['tanggal_nota'] ?? $transaction->transaction_date;
     $cityPrefix = ! empty($config['city']) ? $config['city'].', ' : '';
-    $recipientName = $institution?->principal_name ?: 'Kepala Sekolah';
+    $recipientName = $institution?->principal_name ?: ($institution?->resolvedLeaderTitle() ?? 'Kepala Sekolah');
+    $leaderTitle = $institution?->resolvedLeaderTitle() ?? 'Kepala Sekolah';
     $schoolName = $institution?->name ?? 'Sekolah';
     $schoolAddress = $institution?->address ?: '-';
     $schoolPhone = $institution?->phone ?: '-';
@@ -38,7 +39,7 @@
             <td width="42%" style="vertical-align: top; font-size: 9.5pt;">
                 <div>{{ $cityPrefix }}{{ \App\Support\Format::tanggal($rawDate) }}</div>
                 <div style="margin-top: 2px;">Kepada Yth,</div>
-                <div>Kepala {{ $schoolName }}</div>
+                <div>{{ $leaderTitle }} {{ $schoolName }}</div>
                 <div>Di Tempat</div>
             </td>
         </tr>
@@ -50,7 +51,7 @@
 
     <div style="margin-bottom: 10px; font-size: 9.5pt;">
         <div>Kepada Yth,</div>
-        <div>Kepala {{ $schoolName }}</div>
+        <div>{{ $leaderTitle }} {{ $schoolName }}</div>
         <div>Di Tempat</div>
     </div>
 
@@ -62,14 +63,14 @@
             <td width="75%"><strong>{{ $recipientName }}</strong></td>
         </tr>
         <tr>
-            <td>Nama Sekolah</td>
+            <td>Nama {{ ($institution?->isManualMode() ?? false) ? 'Lembaga' : 'Sekolah' }}</td>
             <td>:</td>
             <td><strong>{{ $schoolName }}</strong></td>
         </tr>
         <tr>
             <td>Jabatan</td>
             <td>:</td>
-            <td>Kepala Sekolah</td>
+            <td>{{ $leaderTitle }}</td>
         </tr>
         <tr>
             <td>Alamat</td>

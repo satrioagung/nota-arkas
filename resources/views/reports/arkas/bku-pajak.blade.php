@@ -17,7 +17,7 @@
         <td width="82%">{{ $m['npsn'] }}</td>
     </tr>
     <tr>
-        <td>Nama Sekolah</td>
+        <td>{{ $m['school_label'] ?? 'Nama Sekolah' }}</td>
         <td>:</td>
         <td>{{ $m['school_name'] }}</td>
     </tr>
@@ -108,7 +108,7 @@
     <tr>
         <td width="45%">
             Menyetujui,<br>
-            Kepala Sekolah
+            {{ $m['leader_title'] ?? 'Kepala Sekolah' }}
             <div class="ttd-visual">
                 @if (! empty($assets['stamp']))
                     <img src="{{ $assets['stamp'] }}" alt="Cap Sekolah" class="stamp-kepsek">

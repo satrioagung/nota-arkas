@@ -2,11 +2,16 @@
 
 namespace App\Livewire\Auth;
 
+use App\Models\ArkasBudget;
+use App\Models\User;
 use App\Services\Arkas\ArkasAuthService;
 use App\Services\Arkas\ArkasImportService;
 use App\Services\Arkas\ArkasSourceReader;
+use App\Services\InstitutionService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -18,6 +23,8 @@ use Throwable;
 class Register extends Component
 {
     use WithFileUploads;
+
+    public string $registrationMode = 'arkas'; // 'arkas' | 'manual'
 
     public mixed $databaseFile = null;
 
@@ -46,9 +53,146 @@ class Register extends Component
 
     public ?string $errorMessage = null;
 
+    // Mode Registrasi Tanpa ARKAS (Non-Sekolah / DAK / Bantuan Lain)
+    public string $manualName = '';
+
+    public string $manualCategory = 'Panitia Pembangunan / Revitalisasi';
+
+    public string $manualLeaderTitle = 'Ketua Panitia';
+
+    public string $manualNpsn = '';
+
+    public string $manualAddress = '';
+
+    public string $manualPrincipalName = '';
+
+    public string $manualPrincipalNip = '';
+
+    public string $manualTreasurerName = '';
+
+    public string $manualTreasurerNip = '';
+
+    public string $manualSumberDana = 'Bantuan DAK / Revitalisasi';
+
+    public int $manualTahun = 2026;
+
+    public string $manualPagu = '0';
+
+    public string $manualUserName = '';
+
+    public string $manualEmail = '';
+
+    public string $manualPassword = '';
+
+    public string $manualPasswordConfirmation = '';
+
     public function mount(ArkasImportService $importService): void
     {
         $importService->cleanupStaleTempFiles();
+        $this->manualTahun = (int) now()->year;
+    }
+
+    public function setMode(string $mode): void
+    {
+        $this->registrationMode = in_array($mode, ['arkas', 'manual'], true) ? $mode : 'arkas';
+        $this->resetValidation();
+        $this->errorMessage = null;
+    }
+
+    public function registerManual(InstitutionService $institutionService): void
+    {
+        $this->errorMessage = null;
+        $this->manualEmail = mb_strtolower(trim($this->manualEmail));
+
+        $validated = $this->validate([
+            'manualName' => ['required', 'string', 'max:255'],
+            'manualCategory' => ['nullable', 'string', 'max:80'],
+            'manualLeaderTitle' => ['required', 'string', 'max:80'],
+            'manualNpsn' => ['nullable', 'string', 'max:20', Rule::unique('institutions', 'npsn')],
+            'manualAddress' => ['nullable', 'string', 'max:1000'],
+            'manualPrincipalName' => ['required', 'string', 'max:120'],
+            'manualPrincipalNip' => ['nullable', 'string', 'max:40'],
+            'manualTreasurerName' => ['required', 'string', 'max:120'],
+            'manualTreasurerNip' => ['nullable', 'string', 'max:40'],
+            'manualSumberDana' => ['required', 'string', 'max:150'],
+            'manualTahun' => ['required', 'integer', 'min:2020', 'max:2099'],
+            'manualPagu' => ['nullable', 'numeric', 'min:0'],
+            'manualUserName' => ['required', 'string', 'max:120'],
+            'manualEmail' => ['required', 'email', 'max:150', Rule::unique('users', 'email')],
+            'manualPassword' => ['required', 'string', 'min:6', 'same:manualPasswordConfirmation'],
+        ], [
+            'manualName.required' => 'Nama lembaga / panitia wajib diisi.',
+            'manualLeaderTitle.required' => 'Sebutan jabatan pimpinan wajib diisi.',
+            'manualNpsn.unique' => 'NPSN / kode identitas sudah terdaftar.',
+            'manualPrincipalName.required' => 'Nama pimpinan / ketua wajib diisi.',
+            'manualTreasurerName.required' => 'Nama bendahara wajib diisi.',
+            'manualSumberDana.required' => 'Nama sumber dana / program wajib diisi.',
+            'manualUserName.required' => 'Nama operator login wajib diisi.',
+            'manualEmail.required' => 'Email login wajib diisi.',
+            'manualEmail.email' => 'Format email login tidak valid.',
+            'manualEmail.unique' => 'Email tersebut sudah terdaftar.',
+            'manualPassword.required' => 'Password wajib diisi.',
+            'manualPassword.min' => 'Password minimal 6 karakter.',
+            'manualPassword.same' => 'Konfirmasi password tidak cocok.',
+        ]);
+
+        try {
+            $result = DB::transaction(function () use ($institutionService, $validated): array {
+                $institution = $institutionService->create([
+                    'name' => trim($validated['manualName']),
+                    'npsn' => ($validated['manualNpsn'] ?? '') !== '' ? trim((string) $validated['manualNpsn']) : null,
+                    'address' => ($validated['manualAddress'] ?? '') !== '' ? trim((string) $validated['manualAddress']) : null,
+                    'management_mode' => 'manual',
+                    'institution_category' => ($validated['manualCategory'] ?? '') !== '' ? trim((string) $validated['manualCategory']) : 'Lainnya',
+                    'leader_title' => trim($validated['manualLeaderTitle']),
+                    'principal_name' => trim($validated['manualPrincipalName']),
+                    'principal_nip' => ($validated['manualPrincipalNip'] ?? '') !== '' ? trim((string) $validated['manualPrincipalNip']) : null,
+                    'treasurer_name' => trim($validated['manualTreasurerName']),
+                    'treasurer_nip' => ($validated['manualTreasurerNip'] ?? '') !== '' ? trim((string) $validated['manualTreasurerNip']) : null,
+                ]);
+
+                $budget = ArkasBudget::query()->create([
+                    'institution_id' => $institution->id,
+                    'source_anggaran_id' => 'MANUAL-'.Str::uuid()->toString(),
+                    'tahun_anggaran' => (int) $validated['manualTahun'],
+                    'id_ref_sumber_dana' => 1,
+                    'sumber_dana_kode' => 'MANUAL',
+                    'sumber_dana_name' => trim($validated['manualSumberDana']),
+                    'pagu_jumlah' => (float) ($validated['manualPagu'] ?? 0),
+                    'is_approve' => true,
+                    'is_aktif' => true,
+                    'is_revisi' => 0,
+                    'principal_name' => $institution->principal_name,
+                    'principal_nip' => $institution->principal_nip,
+                    'treasurer_name' => $institution->treasurer_name,
+                    'treasurer_nip' => $institution->treasurer_nip,
+                    'aktivasi_periods' => [],
+                ]);
+
+                $user = User::query()->create([
+                    'institution_id' => $institution->id,
+                    'arkas_pengguna_id' => null,
+                    'name' => trim($validated['manualUserName']),
+                    'email' => $validated['manualEmail'],
+                    'arkas_password_md5' => null,
+                    'password' => $validated['manualPassword'],
+                    'email_verified_at' => now(),
+                ]);
+
+                return ['institution' => $institution, 'budget' => $budget, 'user' => $user];
+            });
+
+            session()->flash('registered_email', $result['user']->email);
+            session()->flash(
+                'registered_message',
+                "Registrasi Non-ARKAS berhasil! Lembaga {$result['institution']->name} siap digunakan. Silakan masuk dengan email {$result['user']->email}."
+            );
+
+            $this->redirect(route('login'), navigate: false);
+        } catch (Throwable $e) {
+            $this->errorMessage = 'Registrasi gagal: '.$e->getMessage();
+            $this->dispatch('toast', message: $this->errorMessage, type: 'error');
+        }
     }
 
     public function updatedDatabaseFile(

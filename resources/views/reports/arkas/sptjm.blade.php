@@ -16,7 +16,7 @@
 
     <table class="meta-info" style="font-size: 9.2pt; margin-bottom: 10px;">
         <tr>
-            <td width="28%">Nama Sekolah</td>
+            <td width="28%">{{ $m['school_label'] ?? 'Nama Sekolah' }}</td>
             <td width="3%">:</td>
             <td width="69%" class="font-bold">{{ $m['school_name'] }}</td>
         </tr>
@@ -62,7 +62,7 @@
         <tr>
             <td>Jabatan</td>
             <td>:</td>
-            <td>Kepala {{ $m['school_name'] }}</td>
+            <td>{{ $m['leader_title'] ?? 'Kepala Sekolah' }} {{ $m['school_name'] }}</td>
         </tr>
     </table>
 
@@ -76,7 +76,7 @@
         <thead>
             <tr>
                 <th width="7%">No</th>
-                <th width="63%">Uraian Realisasi Dana BOSP</th>
+                <th width="63%">Uraian Realisasi ({{ $m['sumber_dana'] }})</th>
                 <th width="30%">Jumlah (Rp)</th>
             </tr>
         </thead>
@@ -88,7 +88,7 @@
             </tr>
             <tr>
                 <td class="text-center font-bold" rowspan="4">2.</td>
-                <td class="font-bold">Penerimaan Dana BOSP</td>
+                <td class="font-bold">Penerimaan ({{ $m['sumber_dana'] }})</td>
                 <td class="text-right font-bold nowrap">{{ $fmt($s['total_penerimaan']) }}</td>
             </tr>
             <tr>
@@ -101,11 +101,11 @@
             </tr>
             <tr>
                 <td style="padding-left: 18px;">c. Penerimaan Lainnya / Bunga Bank</td>
-                <td class="text-right nowrap">{{ $fmt($s['penerimaan_lainnya']) }}</td>
+                <td class="text-right nowrap">{{ $fmt($s['pajak_bunga_pengembalian'] >= 0 ? $s['penerimaan_lainnya'] : 0) }}</td>
             </tr>
             <tr>
                 <td class="text-center font-bold" rowspan="{{ $s['pajak_bunga_pengembalian'] > 0 ? 4 : 3 }}">3.</td>
-                <td class="font-bold">Pengeluaran Dana BOSP</td>
+                <td class="font-bold">Pengeluaran ({{ $m['sumber_dana'] }})</td>
                 <td class="text-right font-bold nowrap">{{ $fmt($s['total_pengeluaran']) }}</td>
             </tr>
             <tr>
@@ -124,7 +124,7 @@
             @endif
             <tr class="total-row">
                 <td class="text-center font-bold" rowspan="3">4.</td>
-                <td class="font-bold">Sisa Dana BOSP (Saldo Akhir)</td>
+                <td class="font-bold">Sisa Dana (Saldo Akhir)</td>
                 <td class="text-right font-bold nowrap">{{ $fmt($s['total_sisa']) }}</td>
             </tr>
             <tr>
@@ -152,7 +152,7 @@
             <td width="55%"></td>
             <td width="45%">
                 {{ $m['sign_city'] }}, {{ $m['sign_date_formatted'] }}<br>
-                Kepala Sekolah,
+                {{ $m['leader_title'] ?? 'Kepala Sekolah' }},
                 <div class="ttd-visual">
                     @if (! empty($assets['stamp']))
                         <img src="{{ $assets['stamp'] }}" alt="Cap Sekolah" class="stamp-kepsek">

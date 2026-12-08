@@ -15,7 +15,7 @@
 
 <table class="meta-info">
     <tr>
-        <td width="16%">Nama Sekolah</td>
+        <td width="16%">{{ $m['school_label'] ?? 'Nama Sekolah' }}</td>
         <td width="2%">:</td>
         <td width="38%">{{ $m['school_name'] }}</td>
         <td width="16%">NPSN</td>
@@ -44,8 +44,8 @@
     <thead>
         <tr>
             <th rowspan="2" width="3%">NO</th>
-            <th rowspan="2" width="18%">PROGRAM KEGIATAN / STANDAR NASIONAL PENDIDIKAN</th>
-            <th colspan="{{ count($subColumns) }}">SUB PROGRAM PENGGUNAAN DANA BOSP</th>
+            <th rowspan="2" width="18%">PROGRAM KEGIATAN / STANDAR</th>
+            <th colspan="{{ count($subColumns) }}">SUB PROGRAM PENGGUNAAN ({{ $m['sumber_dana'] }})</th>
             <th rowspan="2" width="8%">JUMLAH</th>
         </tr>
         <tr>
@@ -86,17 +86,17 @@
         <td class="text-right font-bold" width="120">Rp. {{ $fmt($summary['saldo_awal']) }}</td>
     </tr>
     <tr>
-        <td>Total penerimaan dana BOSP periode ini</td>
+        <td>Total penerimaan ({{ $m['sumber_dana'] }}) periode ini</td>
         <td>:</td>
         <td class="text-right font-bold">Rp. {{ $fmt($summary['total_penerimaan']) }}</td>
     </tr>
     <tr>
-        <td>Total penggunaan dana BOSP periode ini</td>
+        <td>Total penggunaan ({{ $m['sumber_dana'] }}) periode ini</td>
         <td>:</td>
         <td class="text-right font-bold">Rp. {{ $fmt($summary['total_penggunaan']) }}</td>
     </tr>
     <tr>
-        <td>Akhir saldo BOSP periode ini</td>
+        <td>Akhir saldo periode ini</td>
         <td>:</td>
         <td class="text-right font-bold">Rp. {{ $fmt($summary['saldo_akhir']) }}</td>
     </tr>
@@ -106,7 +106,7 @@
     <tr>
         <td width="45%">
             Menyetujui,<br>
-            Kepala Sekolah
+            {{ $m['leader_title'] ?? 'Kepala Sekolah' }}
             <div class="ttd-visual">
                 @if (! empty($assets['stamp']))
                     <img src="{{ $assets['stamp'] }}" alt="Cap Sekolah" class="stamp-kepsek">

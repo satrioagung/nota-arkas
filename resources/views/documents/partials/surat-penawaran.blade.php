@@ -45,17 +45,20 @@
     <div class="doc-title">SURAT PENAWARAN</div>
 
     <div style="margin-bottom: 10px; font-size: 9.5pt;">
-        <div>Kepada Yth. Kepala Sekolah</div>
+        <div>Kepada Yth. {{ $institution?->resolvedLeaderTitle() ?? 'Kepala Sekolah' }}</div>
         <div><strong>{{ $schoolName }}</strong></div>
         <div>Dengan Hormat,</div>
     </div>
 
     <p style="margin: 0 0 8px 0; text-align: justify; text-indent: 28px; font-size: 9.5pt;">
-        Dengan mengucapkan rasa syukur kehadirat Tuhan Yang Maha Esa karena senantiasa melimpahkan rahmat dan hidayah-Nya kepada kita semua sehingga masih dalam keadaan sehat walafiat dan mampu melaksanakan tugas sebagai pendidik generasi muda bangsa.
+        Dengan mengucapkan rasa syukur kehadirat Tuhan Yang Maha Esa karena senantiasa melimpahkan rahmat dan hidayah-Nya kepada kita semua sehingga masih dalam keadaan sehat walafiat dan mampu melaksanakan pengadaan barang dan jasa dengan penuh tanggung jawab.
     </p>
 
+    @php
+        $fundName = $effective['bkp']['sumber_dana'] ?: 'BOS';
+    @endphp
     <p style="margin: 0 0 10px 0; text-align: justify; text-indent: 28px; font-size: 9.5pt;">
-        Berkaitan dengan adanya program pemerintah tentang pembelian barang dengan menggunakan Dana BOS tahun {{ $fiscalYear }} sebagaimana tertulis dalam buku panduan BOS tahun {{ $fiscalYear }} tentang penggunaan Dana BOS. Adapun rincian barang yang kami tawarkan sebagai berikut:
+        Berkaitan dengan adanya program pengadaan barang dengan menggunakan Dana {{ $fundName }} tahun {{ $fiscalYear }}. Adapun rincian barang yang kami tawarkan sebagai berikut:
     </p>
 
     <table class="items" style="margin: 6px auto 12px auto;">

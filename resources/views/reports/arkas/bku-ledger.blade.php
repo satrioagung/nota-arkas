@@ -19,7 +19,7 @@
         <td width="21%"></td>
     </tr>
     <tr>
-        <td>Nama Sekolah</td>
+        <td>{{ $m['school_label'] ?? 'Nama Sekolah' }}</td>
         <td>:</td>
         <td>{{ $m['school_name'] }}</td>
         <td></td>
@@ -164,7 +164,7 @@
     <tr>
         <td width="45%">
             Menyetujui,<br>
-            Kepala Sekolah
+            {{ $m['leader_title'] ?? 'Kepala Sekolah' }}
             <div class="ttd-visual">
                 {{-- Sesuai ketentuan: Cap Sekolah HANYA di kolom Kepala Sekolah --}}
                 @if (! empty($assets['stamp']))

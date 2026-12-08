@@ -2,13 +2,16 @@
 
 namespace App\Livewire\Transactions;
 
+use App\Models\ArkasBudget;
 use App\Models\DocumentGeneration;
 use App\Models\DocumentTemplate;
 use App\Models\ImportBatch;
+use App\Models\Institution;
 use App\Models\Penyedia;
 use App\Models\Transaction;
 use App\Models\TransactionDocumentAttachment;
 use App\Services\InstitutionContext;
+use App\Services\ManualLedgerService;
 use App\Services\TransactionBatchDocumentService;
 use App\Services\TransactionDocumentService;
 use App\Services\TransactionService;
@@ -111,6 +114,28 @@ class Index extends Component
     public bool $batchHasCustomAttachments = false;
 
     public ?string $batchDownloadToken = null;
+
+    // Modal Tambah Transaksi Manual (khusus lembaga mode Non-ARKAS)
+    public bool $showCreateManualModal = false;
+
+    public string $manualTxDate = '';
+
+    public string $manualReceiptNumber = '';
+
+    public string $manualPaymentMethod = 'tunai';
+
+    public string $manualBelanjaType = 'operasi';
+
+    public string $manualBudgetId = '';
+
+    public string $manualDescription = '';
+
+    public string $manualPenyediaId = '';
+
+    /** @var list<array{item_name: string, quantity: string, unit: string, unit_price: string}> */
+    public array $manualItems = [
+        ['item_name' => '', 'quantity' => '1', 'unit' => 'Unit', 'unit_price' => ''],
+    ];
 
     public function mount(InstitutionContext $context): void
     {
@@ -316,6 +341,88 @@ class Index extends Component
         $this->generatedDocumentId = $generation->id;
 
         $this->dispatch('toast', message: 'Dokumen '.$this->generateBranchLabel.' berhasil digenerate.', type: 'success');
+    }
+
+    public function openCreateManualModal(InstitutionContext $context, ManualLedgerService $ledgerService): void
+    {
+        $institution = $context->active();
+        if ($institution === null || ! $institution->isManualMode()) {
+            abort(403, 'Input transaksi manual hanya tersedia untuk lembaga Non-ARKAS.');
+        }
+
+        $this->resetValidation();
+        $this->manualTxDate = now()->format('Y-m-d');
+        $this->manualPaymentMethod = 'tunai';
+        $this->manualBelanjaType = 'operasi';
+        $this->manualReceiptNumber = $ledgerService->suggestNextReceiptNumber($institution, 'BPU');
+        $this->manualBudgetId = (string) (ArkasBudget::query()
+            ->where('institution_id', $institution->id)
+            ->orderByDesc('tahun_anggaran')
+            ->value('id') ?? '');
+        $this->manualDescription = '';
+        $this->manualPenyediaId = '';
+        $this->manualItems = [
+            ['item_name' => '', 'quantity' => '1', 'unit' => 'Unit', 'unit_price' => ''],
+        ];
+        $this->showCreateManualModal = true;
+    }
+
+    public function addManualItemRow(): void
+    {
+        $this->manualItems[] = ['item_name' => '', 'quantity' => '1', 'unit' => 'Unit', 'unit_price' => ''];
+    }
+
+    public function removeManualItemRow(int $index): void
+    {
+        if (count($this->manualItems) <= 1) {
+            return;
+        }
+        unset($this->manualItems[$index]);
+        $this->manualItems = array_values($this->manualItems);
+    }
+
+    public function saveManualTransaction(InstitutionContext $context, ManualLedgerService $ledgerService): void
+    {
+        $institution = $context->active();
+        if ($institution === null || ! $institution->isManualMode()) {
+            abort(403, 'Input transaksi manual hanya tersedia untuk lembaga Non-ARKAS.');
+        }
+
+        $validated = $this->validate([
+            'manualTxDate' => ['required', 'date'],
+            'manualReceiptNumber' => ['nullable', 'string', 'max:60'],
+            'manualPaymentMethod' => ['required', Rule::in(['tunai', 'non_tunai'])],
+            'manualBelanjaType' => ['required', Rule::in(['operasi', 'modal'])],
+            'manualBudgetId' => ['nullable', 'integer'],
+            'manualDescription' => ['required', 'string', 'max:500'],
+            'manualPenyediaId' => ['nullable', 'integer'],
+            'manualItems' => ['required', 'array', 'min:1'],
+            'manualItems.*.item_name' => ['required', 'string', 'max:255'],
+            'manualItems.*.quantity' => ['required', 'numeric', 'min:0.001'],
+            'manualItems.*.unit' => ['nullable', 'string', 'max:50'],
+            'manualItems.*.unit_price' => ['required', 'numeric', 'min:0'],
+        ], [
+            'manualTxDate.required' => 'Tanggal transaksi wajib diisi.',
+            'manualDescription.required' => 'Uraian transaksi wajib diisi.',
+            'manualItems.*.item_name.required' => 'Nama barang/jasa wajib diisi.',
+            'manualItems.*.quantity.required' => 'Qty wajib diisi.',
+            'manualItems.*.unit_price.required' => 'Harga satuan wajib diisi.',
+        ]);
+
+        $ledgerService->createManualTransaction($institution, [
+            'transaction_date' => $validated['manualTxDate'],
+            'academic_year' => (int) substr($validated['manualTxDate'], 0, 4),
+            'receipt_number' => $validated['manualReceiptNumber'] ?? null,
+            'payment_method' => $validated['manualPaymentMethod'],
+            'belanja_type' => $validated['manualBelanjaType'],
+            'arkas_budget_id' => $validated['manualBudgetId'] !== '' ? (int) $validated['manualBudgetId'] : null,
+            'description' => $validated['manualDescription'],
+            'penyedia_id' => $validated['manualPenyediaId'] !== '' ? (int) $validated['manualPenyediaId'] : null,
+            'items' => $validated['manualItems'],
+        ]);
+
+        $this->showCreateManualModal = false;
+        $this->dispatch('toast', message: 'Transaksi manual berhasil ditambahkan.', type: 'success');
     }
 
     public function bulkResetToArkas(TransactionService $transactionService): void
@@ -642,8 +749,25 @@ class Index extends Component
                 ->where('source_format', DocumentTemplate::FORMAT_DOCX)
                 ->exists();
 
+        $activeInstitution = $this->activeInstitutionId
+            ? Institution::query()->find($this->activeInstitutionId)
+            : null;
+        $isManualMode = $activeInstitution?->isManualMode() ?? false;
+        $budgetOptions = $this->activeInstitutionId !== null
+            ? ArkasBudget::query()
+                ->where('institution_id', $this->activeInstitutionId)
+                ->orderByDesc('tahun_anggaran')
+                ->get()
+                ->mapWithKeys(fn (ArkasBudget $b): array => [
+                    (string) $b->id => "{$b->tahun_anggaran} — {$b->sumber_dana_name}",
+                ])
+                ->all()
+            : [];
+
         return view('livewire.transactions.index', [
             'transactions' => $transactions,
+            'isManualMode' => $isManualMode,
+            'budgetOptions' => $budgetOptions,
             'penyediaFilterOptions' => $penyediaFilterOptions,
             'penyediaComboboxItems' => $penyediaComboboxItems,
             'needsReviewCount' => $needsReviewCount,

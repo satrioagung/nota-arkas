@@ -54,8 +54,176 @@
         </div>
     @endif
 
-    {{-- Banner Sinkronisasi Cepat arkas.db --}}
-    @if (! $filters['has_data'])
+    {{-- Banner Sinkronisasi Cepat arkas.db (hanya mode ARKAS) atau Panel Input Kas Manual (mode Non-ARKAS) --}}
+    @if ($isManualMode)
+        <div class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-4">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h2 class="text-sm font-semibold text-indigo-950">Mode Non-ARKAS: Kelola Sumber Dana &amp; Mutasi Kas Manual</h2>
+                    <p class="mt-0.5 text-xs text-indigo-800">
+                        Belanja otomatis masuk dari menu Transaksi / Impor Excel. Gunakan panel ini untuk mencatat Terima Dana (Termin/Tahap), Tarik Tunai, Saldo Awal, Pajak, dan Status Tutup Bulan.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    wire:click="toggleManualPanel"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                    <x-ui.icon :name="$showManualPanel ? 'chevron-up' : 'plus-circle'" class="h-4 w-4" />
+                    {{ $showManualPanel ? 'Tutup Panel Input Kas' : 'Input Mutasi / Sumber Dana' }}
+                </button>
+            </div>
+
+            @if ($showManualPanel)
+                <div class="grid grid-cols-1 gap-4 border-t border-indigo-200/70 pt-4 lg:grid-cols-12">
+                    <form wire:submit="saveCashMutation" class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 lg:col-span-7">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Catat Mutasi Kas Non-Belanja</h3>
+                        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700">Jenis Mutasi</label>
+                                <select wire:model.live="cashMutationType" class="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+                                    <option value="terima_dana">Terima Dana Bantuan / Termin (Masuk Bank)</option>
+                                    <option value="tarik_tunai">Tarik Tunai dari Bank (Bank → Tunai)</option>
+                                    <option value="setor_tunai">Setor Tunai ke Bank (Tunai → Bank)</option>
+                                    <option value="saldo_awal_bank">Saldo Awal Bank</option>
+                                    <option value="saldo_awal_tunai">Saldo Awal Kas Tunai</option>
+                                    <option value="pajak_terima">Pungut / Terima Pajak Belanja</option>
+                                    <option value="pajak_setor">Setor Pajak ke Negara</option>
+                                    <option value="bunga_bank">Bunga Bank / Jasa Giro</option>
+                                    <option value="pajak_bunga">Pajak Bunga / Admin Bank</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700">Sumber Dana</label>
+                                <select wire:model="cashMutationBudgetId" class="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+                                    <option value="">Otomatis / Default</option>
+                                    @foreach ($manualBudgets as $mb)
+                                        <option value="{{ $mb->id }}">{{ $mb->tahun_anggaran }} — {{ $mb->sumber_dana_name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700">Tanggal</label>
+                                <input type="date" wire:model="cashMutationDate" class="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" required />
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700">No. Bukti (Opsional)</label>
+                                <input type="text" wire:model="cashMutationNoBukti" placeholder="BBU01 / SSP" class="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-[11px] font-semibold text-slate-700">Uraian Mutasi</label>
+                                <input type="text" wire:model="cashMutationUraian" placeholder="Contoh: Pencairan DAK Tahap I / Tarik Tunai" class="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" required />
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700">Nominal (Rp)</label>
+                                <input type="number" step="1" wire:model="cashMutationAmount" placeholder="0" class="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" required />
+                            </div>
+                            @if (in_array($cashMutationType, ['pajak_terima', 'pajak_setor'], true))
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-700">Jenis Pajak</label>
+                                    <select wire:model="cashTaxType" class="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+                                        <option value="ppn">PPN</option>
+                                        <option value="pph_21">PPh 21</option>
+                                        <option value="pph_22">PPh 22</option>
+                                        <option value="pph_23">PPh 23</option>
+                                        <option value="pph_4">PPh Pasal 4(2)</option>
+                                        <option value="sspd">SSPD / Pajak Daerah</option>
+                                    </select>
+                                </div>
+                            @endif
+                        </div>
+                        <div class="flex justify-end pt-1">
+                            <button type="submit" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
+                                Simpan Mutasi Kas
+                            </button>
+                        </div>
+                    </form>
+
+                    <div class="space-y-4 lg:col-span-5">
+                        <form wire:submit="saveManualBudget" class="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Tambah / Update Sumber Dana</h3>
+                            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                <div class="sm:col-span-3">
+                                    <input type="text" wire:model="newBudgetName" placeholder="Nama Program / Sumber Dana (mis. DAK Fisik)" class="block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" required />
+                                </div>
+                                <input type="number" wire:model="newBudgetYear" placeholder="Tahun" class="block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" required />
+                                <input type="number" step="1" wire:model="newBudgetPagu" placeholder="Nominal Pagu (Rp)" class="block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:col-span-2" required />
+                            </div>
+                            <div class="flex justify-end">
+                                <button type="submit" class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900">
+                                    Simpan Pagu
+                                </button>
+                            </div>
+                        </form>
+
+                        @if ($manualBudgets->isNotEmpty() && $periodType === 'bulanan')
+                            @php
+                                $primaryManualBudget = $manualBudgets->firstWhere('tahun_anggaran', $tahunAnggaran) ?? $manualBudgets->first();
+                                $monthClosedState = (bool) ($primaryManualBudget->aktivasi_periods[$periodValue]['is_closed'] ?? false);
+                            @endphp
+                            <div class="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
+                                <div>
+                                    <p class="font-semibold text-slate-800">Status {{ $monthNames[$periodValue] ?? '' }} {{ $tahunAnggaran }}</p>
+                                    <p class="text-[11px] text-slate-500">
+                                        {{ $monthClosedState ? 'Final (Tanpa Watermark Draft)' : 'Terbuka (Watermark Draft otomatis)' }}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    wire:click="toggleManualMonthClose({{ $primaryManualBudget->id }}, {{ $periodValue }})"
+                                    @class([
+                                        'rounded-lg px-3 py-1.5 text-xs font-semibold text-white',
+                                        'bg-amber-600 hover:bg-amber-700' => $monthClosedState,
+                                        'bg-indigo-600 hover:bg-indigo-700' => ! $monthClosedState,
+                                    ])
+                                >
+                                    {{ $monthClosedState ? 'Buka Kembali (Draft)' : 'Tandai Final (Selesai)' }}
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
+                @if ($manualCashMutations->isNotEmpty())
+                    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                        <table class="min-w-full divide-y divide-slate-100 text-xs">
+                            <thead class="bg-slate-50 text-slate-600">
+                                <tr>
+                                    <th class="px-3 py-2 text-left font-semibold">Tanggal</th>
+                                    <th class="px-3 py-2 text-left font-semibold">Kode</th>
+                                    <th class="px-3 py-2 text-left font-semibold">No. Bukti</th>
+                                    <th class="px-3 py-2 text-left font-semibold">Uraian</th>
+                                    <th class="px-3 py-2 text-right font-semibold">Nominal</th>
+                                    <th class="px-3 py-2 text-right font-semibold">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach ($manualCashMutations as $mc)
+                                    <tr>
+                                        <td class="px-3 py-1.5 whitespace-nowrap">{{ $mc->tanggal_transaksi?->format('d-m-Y') }}</td>
+                                        <td class="px-3 py-1.5 whitespace-nowrap font-mono">{{ $mc->kode_bku }}</td>
+                                        <td class="px-3 py-1.5 whitespace-nowrap">{{ $mc->no_bukti ?: '-' }}</td>
+                                        <td class="px-3 py-1.5">{{ $mc->uraian }}</td>
+                                        <td class="px-3 py-1.5 text-right font-semibold tabular-nums">Rp {{ number_format((float) $mc->saldo, 0, ',', '.') }}</td>
+                                        <td class="px-3 py-1.5 text-right">
+                                            <button
+                                                type="button"
+                                                wire:click="deleteCashMutation({{ $mc->id }})"
+                                                wire:confirm="Hapus entri mutasi kas ini?"
+                                                class="text-xs font-semibold text-rose-600 hover:underline"
+                                            >
+                                                Hapus
+                                            </button>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            @endif
+        </div>
+    @elseif (! $filters['has_data'])
         <div class="rounded-xl border border-amber-200 bg-amber-50 p-4">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -253,7 +421,7 @@
                 <label class="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
                     <span class="flex items-center gap-2 font-medium text-slate-800">
                         <input type="checkbox" wire:model.live="showTtdKepsek" class="h-4 w-4 rounded border-slate-300 text-indigo-600" />
-                        TTD Kepala Sekolah
+                        TTD {{ $leaderTitle }}
                     </span>
                     <span @class(['text-[11px] font-medium', 'text-emerald-600' => $hasKepsekSig, 'text-amber-600' => ! $hasKepsekSig])>
                         {{ $hasKepsekSig ? 'Tersedia' : 'Belum diunggah' }}
@@ -263,7 +431,7 @@
                 <label class="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
                     <span class="flex items-center gap-2 font-medium text-slate-800">
                         <input type="checkbox" wire:model.live="showCapKepsek" class="h-4 w-4 rounded border-slate-300 text-indigo-600" />
-                        Cap Sekolah (Hanya Kepsek)
+                        Cap (Hanya {{ $leaderTitle }})
                     </span>
                     <span @class(['text-[11px] font-medium', 'text-emerald-600' => $hasStamp, 'text-amber-600' => ! $hasStamp])>
                         {{ $hasStamp ? 'Tersedia' : 'Belum diunggah' }}
@@ -281,10 +449,10 @@
                 </label>
 
                 <p class="text-[11px] text-slate-500">
-                    Catatan: Stempel / Cap sekolah hanya dibubuhkan di area tanda tangan <strong>Kepala Sekolah</strong>.
+                    Catatan: Stempel / Cap hanya dibubuhkan di area tanda tangan <strong>{{ $leaderTitle }}</strong>.
                 </p>
 
-                @if ($filters['has_data'])
+                @if (! $isManualMode && $filters['has_data'])
                     <form wire:submit="syncLedgerFromUpload" class="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2.5">
                         <input
                             type="file"

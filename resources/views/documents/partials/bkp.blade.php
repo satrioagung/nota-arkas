@@ -31,6 +31,7 @@
 
     $fiscalYear = $transaction->academic_year ?: ($transaction->transaction_date?->year ?? date('Y'));
     $recipientName = $effective['penyedia']['nama'] ?: ($effective['nota']['nama_toko'] ?: '........................................');
+    $leaderTitle = $institution?->resolvedLeaderTitle() ?? 'Kepala Sekolah';
     $isHonorBranch = ($branch['branch'] ?? 'bkp_nota') === 'bkp_honor';
     $ackText = $config['receipt_ack_text']
         ?? ($isHonorBranch
@@ -131,7 +132,7 @@
             <tr>
                 <td width="34%">
                     Mengetahui dan Menyetujui :<br>
-                    Kepala Sekolah
+                    {{ $leaderTitle }}
                     <div class="ttd-visual">
                         @if ($showStamp && $stampPos === 'left')
                             <img src="{{ $assets['stamp'] }}" alt="Stempel Sekolah" class="stamp-img">

@@ -1,15 +1,48 @@
 <div class="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-8 space-y-6">
     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-            <h2 class="text-lg font-bold text-slate-900">Registrasi Lembaga via Database ARKAS</h2>
+            <h2 class="text-lg font-bold text-slate-900">
+                {{ $registrationMode === 'manual' ? 'Registrasi Lembaga Non-ARKAS' : 'Registrasi Lembaga via Database ARKAS' }}
+            </h2>
             <p class="mt-0.5 text-xs text-slate-500">
-                Unggah file <strong>arkas.db</strong> / <strong>.sqlite</strong> sekolah Anda untuk mendaftarkan lembaga, akun login ARKAS, dan transaksi awal sekaligus.
+                {{ $registrationMode === 'manual'
+                    ? 'Untuk lembaga selain sekolah, panitia pembangunan DAK / Revitalisasi, atau pengelola dana selain BOS.'
+                    : 'Unggah file arkas.db / .sqlite sekolah Anda untuk mendaftarkan lembaga, akun login ARKAS, dan transaksi awal sekaligus.' }}
             </p>
         </div>
 
         <a href="{{ route('login') }}" class="shrink-0 text-xs font-semibold text-indigo-600 hover:underline">
             Sudah punya akun? Masuk
         </a>
+    </div>
+
+    {{-- Pemilih Mode Registrasi --}}
+    <div class="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-100/80 p-1.5 sm:grid-cols-2">
+        <button
+            type="button"
+            wire:click="setMode('arkas')"
+            @class([
+                'flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition',
+                'bg-white text-indigo-700 shadow-xs' => $registrationMode === 'arkas',
+                'text-slate-600 hover:text-slate-900' => $registrationMode !== 'arkas',
+            ])
+        >
+            <x-ui.icon name="database" class="h-4 w-4" />
+            <span>Menggunakan ARKAS (Upload arkas.db)</span>
+        </button>
+
+        <button
+            type="button"
+            wire:click="setMode('manual')"
+            @class([
+                'flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition',
+                'bg-white text-indigo-700 shadow-xs' => $registrationMode === 'manual',
+                'text-slate-600 hover:text-slate-900' => $registrationMode !== 'manual',
+            ])
+        >
+            <x-ui.icon name="building-2" class="h-4 w-4" />
+            <span>Tanpa ARKAS (Manual / Non-BOS / DAK)</span>
+        </button>
     </div>
 
     @if ($errorMessage)
@@ -24,7 +57,63 @@
         </div>
     @endif
 
-    @if (! $preview)
+    @if ($registrationMode === 'manual')
+        <form wire:submit="registerManual" class="space-y-5">
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">1. Identitas Lembaga / Panitia</h3>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div class="sm:col-span-2">
+                        <x-ui.input wire:model="manualName" name="manualName" label="Nama Lembaga / Panitia / Satuan" placeholder="Contoh: Panitia Pembangunan Revitalisasi SDN 1 / Yayasan ..." required />
+                    </div>
+                    <x-ui.select
+                        wire:model="manualCategory"
+                        name="manualCategory"
+                        label="Kategori Lembaga"
+                        :options="\App\Models\Institution::CATEGORY_OPTIONS"
+                    />
+                    <x-ui.input
+                        wire:model="manualLeaderTitle"
+                        name="manualLeaderTitle"
+                        label="Sebutan Jabatan Pimpinan (Dinamis di Cetak)"
+                        placeholder="Ketua Panitia / Kepala Sekolah / Pimpinan"
+                        required
+                    />
+                    <x-ui.input wire:model="manualNpsn" name="manualNpsn" label="NPSN / Kode Identitas (Opsional)" placeholder="Kosongkan jika non-sekolah" />
+                    <x-ui.input wire:model="manualAddress" name="manualAddress" label="Alamat" placeholder="Alamat lengkap lembaga" />
+                    <x-ui.input wire:model="manualPrincipalName" name="manualPrincipalName" label="Nama Pimpinan / Ketua" placeholder="Nama lengkap penanggung jawab" required />
+                    <x-ui.input wire:model="manualPrincipalNip" name="manualPrincipalNip" label="NIP / NIK Pimpinan (Opsional)" />
+                    <x-ui.input wire:model="manualTreasurerName" name="manualTreasurerName" label="Nama Bendahara" placeholder="Nama bendahara pengelola dana" required />
+                    <x-ui.input wire:model="manualTreasurerNip" name="manualTreasurerNip" label="NIP / NIK Bendahara (Opsional)" />
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">2. Sumber Dana &amp; Anggaran Awal</h3>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <x-ui.input wire:model="manualSumberDana" name="manualSumberDana" label="Nama Sumber Dana / Program" placeholder="Contoh: Bantuan DAK Fisik" required />
+                    <x-ui.input wire:model="manualTahun" name="manualTahun" type="number" label="Tahun Anggaran" required />
+                    <x-ui.input wire:model="manualPagu" name="manualPagu" type="number" step="1" label="Total Pagu Anggaran (Rp)" />
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">3. Akun Operator Login</h3>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <x-ui.input wire:model="manualUserName" name="manualUserName" label="Nama Operator" required />
+                    <x-ui.input wire:model="manualEmail" name="manualEmail" type="email" label="Email Login" placeholder="operator@lembaga.id" required />
+                    <x-ui.input wire:model="manualPassword" name="manualPassword" type="password" label="Password (Min. 6 karakter)" required />
+                    <x-ui.input wire:model="manualPasswordConfirmation" name="manualPasswordConfirmation" type="password" label="Konfirmasi Password" required />
+                </div>
+            </div>
+
+            <div class="flex justify-end border-t border-slate-100 pt-4">
+                <x-ui.button type="submit" variant="primary" icon="user-plus" wire:loading.attr="disabled">
+                    <span wire:loading.remove wire:target="registerManual">Daftar &amp; Mulai Kelola Data</span>
+                    <span wire:loading wire:target="registerManual">Mendaftarkan Lembaga...</span>
+                </x-ui.button>
+            </div>
+        </form>
+    @elseif (! $preview)
         <div
             x-data="{
                 uploading: false,

@@ -2,12 +2,16 @@
 
 namespace App\Livewire\BukuKas;
 
+use App\Models\ArkasBudget;
+use App\Models\ArkasLedgerEntry;
 use App\Models\Institution;
 use App\Services\Arkas\ArkasImportService;
 use App\Services\Arkas\ArkasLedgerSyncService;
 use App\Services\Arkas\ArkasReportService;
 use App\Services\InstitutionContext;
+use App\Services\ManualLedgerService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -53,12 +57,37 @@ class Index extends Component
 
     public ?string $syncError = null;
 
+    // Input Manual Buku Kas & Sumber Dana (khusus Non-ARKAS)
+    public bool $showManualPanel = false;
+
+    public string $newBudgetName = '';
+
+    public int $newBudgetYear = 2026;
+
+    public string $newBudgetPagu = '';
+
+    public string $cashMutationType = 'terima_dana';
+
+    public string $cashMutationDate = '';
+
+    public string $cashMutationBudgetId = '';
+
+    public string $cashMutationNoBukti = '';
+
+    public string $cashMutationUraian = '';
+
+    public string $cashMutationAmount = '';
+
+    public string $cashTaxType = 'ppn';
+
     public function mount(InstitutionContext $context, ArkasReportService $reportService): void
     {
         $institution = $context->active();
         $this->activeInstitutionId = $institution?->id;
         $this->tahunAnggaran = (int) now()->year;
         $this->periodValue = (int) now()->month;
+        $this->newBudgetYear = (int) now()->year;
+        $this->cashMutationDate = now()->format('Y-m-d');
 
         if ($institution !== null) {
             $filters = $reportService->getFilterOptions($institution);
@@ -96,6 +125,107 @@ class Index extends Component
         if (isset(ArkasReportService::DOCUMENT_TYPES[$docType])) {
             $this->selectedDoc = $docType;
         }
+    }
+
+    public function toggleManualPanel(): void
+    {
+        $this->showManualPanel = ! $this->showManualPanel;
+    }
+
+    public function saveManualBudget(InstitutionContext $context, ManualLedgerService $ledgerService): void
+    {
+        $institution = $context->active();
+        if ($institution === null || ! $institution->isManualMode()) {
+            abort(403);
+        }
+
+        $validated = $this->validate([
+            'newBudgetName' => ['required', 'string', 'max:150'],
+            'newBudgetYear' => ['required', 'integer', 'min:2020', 'max:2099'],
+            'newBudgetPagu' => ['required', 'numeric', 'min:0'],
+        ], [
+            'newBudgetName.required' => 'Nama sumber dana wajib diisi.',
+            'newBudgetPagu.required' => 'Nominal pagu wajib diisi.',
+        ]);
+
+        $budget = $ledgerService->ensureBudget(
+            $institution,
+            (int) $validated['newBudgetYear'],
+            $validated['newBudgetName'],
+            null,
+            (float) $validated['newBudgetPagu']
+        );
+        $budget->update(['pagu_jumlah' => (float) $validated['newBudgetPagu']]);
+
+        $this->tahunAnggaran = (int) $validated['newBudgetYear'];
+        $this->newBudgetName = '';
+        $this->newBudgetPagu = '';
+        $this->syncMessage = "Sumber dana {$budget->sumber_dana_name} ({$budget->tahun_anggaran}) disimpan.";
+    }
+
+    public function saveCashMutation(InstitutionContext $context, ManualLedgerService $ledgerService): void
+    {
+        $institution = $context->active();
+        if ($institution === null || ! $institution->isManualMode()) {
+            abort(403);
+        }
+
+        $validated = $this->validate([
+            'cashMutationType' => ['required', Rule::in([
+                'terima_dana', 'tarik_tunai', 'setor_tunai',
+                'saldo_awal_bank', 'saldo_awal_tunai',
+                'bunga_bank', 'pajak_bunga', 'pajak_terima', 'pajak_setor',
+            ])],
+            'cashMutationDate' => ['required', 'date'],
+            'cashMutationBudgetId' => ['nullable', 'integer'],
+            'cashMutationNoBukti' => ['nullable', 'string', 'max:100'],
+            'cashMutationUraian' => ['required', 'string', 'max:500'],
+            'cashMutationAmount' => ['required', 'numeric', 'min:0.01'],
+            'cashTaxType' => ['nullable', Rule::in(['ppn', 'pph_21', 'pph_22', 'pph_23', 'pph_4', 'sspd'])],
+        ], [
+            'cashMutationDate.required' => 'Tanggal mutasi wajib diisi.',
+            'cashMutationUraian.required' => 'Uraian mutasi wajib diisi.',
+            'cashMutationAmount.required' => 'Nominal wajib diisi.',
+        ]);
+
+        $ledgerService->addNonExpenseCashEntry($institution, [
+            'jenis_mutasi' => $validated['cashMutationType'],
+            'tanggal_transaksi' => $validated['cashMutationDate'],
+            'tahun_anggaran' => (int) substr($validated['cashMutationDate'], 0, 4),
+            'arkas_budget_id' => $validated['cashMutationBudgetId'] !== '' ? (int) $validated['cashMutationBudgetId'] : null,
+            'no_bukti' => $validated['cashMutationNoBukti'] ?? null,
+            'uraian' => $validated['cashMutationUraian'],
+            'saldo' => (float) $validated['cashMutationAmount'],
+            'jenis_pajak' => $validated['cashTaxType'] ?? 'ppn',
+        ]);
+
+        $this->tahunAnggaran = (int) substr($validated['cashMutationDate'], 0, 4);
+        $this->periodValue = (int) substr($validated['cashMutationDate'], 5, 2);
+        $this->cashMutationNoBukti = '';
+        $this->cashMutationUraian = '';
+        $this->cashMutationAmount = '';
+        $this->syncMessage = 'Mutasi kas berhasil dicatat dan langsung masuk ke laporan Buku Kas.';
+    }
+
+    public function deleteCashMutation(int $entryId, InstitutionContext $context, ManualLedgerService $ledgerService): void
+    {
+        $institution = $context->active();
+        if ($institution === null || ! $institution->isManualMode()) {
+            abort(403);
+        }
+
+        $ledgerService->deleteCashEntry($institution, $entryId);
+        $this->syncMessage = 'Entri mutasi kas berhasil dihapus.';
+    }
+
+    public function toggleManualMonthClose(int $budgetId, int $month, InstitutionContext $context, ManualLedgerService $ledgerService): void
+    {
+        $institution = $context->active();
+        if ($institution === null || ! $institution->isManualMode()) {
+            abort(403);
+        }
+
+        $ledgerService->toggleMonthClosed($institution, $budgetId, $month);
     }
 
     public function syncLedgerFromUpload(
@@ -209,8 +339,31 @@ class Index extends Component
 
         $bundleParam = $this->bundleDocs !== [] ? implode(',', $this->bundleDocs) : 'all';
 
+        $isManualMode = $institution?->isManualMode() ?? false;
+        $manualBudgets = $isManualMode && $institution !== null
+            ? ArkasBudget::query()
+                ->where('institution_id', $institution->id)
+                ->orderByDesc('tahun_anggaran')
+                ->get()
+            : collect();
+
+        $manualCashMutations = $isManualMode && $institution !== null
+            ? ArkasLedgerEntry::query()
+                ->where('institution_id', $institution->id)
+                ->where('tahun_anggaran', $this->tahunAnggaran)
+                ->whereNotIn('id_ref_bku', [4, 15, 24, 35])
+                ->orderByDesc('tanggal_transaksi')
+                ->orderByDesc('id')
+                ->limit(25)
+                ->get()
+            : collect();
+
         return view('livewire.buku-kas.index', [
             'institution' => $institution,
+            'isManualMode' => $isManualMode,
+            'leaderTitle' => $institution?->resolvedLeaderTitle() ?? 'Kepala Sekolah',
+            'manualBudgets' => $manualBudgets,
+            'manualCashMutations' => $manualCashMutations,
             'documentTypes' => ArkasReportService::DOCUMENT_TYPES,
             'monthNames' => ArkasReportService::MONTH_NAMES,
             'filters' => $filters,

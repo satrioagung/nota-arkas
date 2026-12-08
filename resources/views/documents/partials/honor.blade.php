@@ -71,7 +71,7 @@
     <table class="ttd">
         <tr>
             <td width="33%">
-                Mengetahui,<br>Kepala Sekolah
+                Mengetahui,<br>{{ $institution?->resolvedLeaderTitle() ?? 'Kepala Sekolah' }}
                 <div class="ttd-visual">
                     @if ($showStamp)
                         <img src="{{ $assets['stamp'] }}" alt="Stempel Sekolah" class="stamp-img">

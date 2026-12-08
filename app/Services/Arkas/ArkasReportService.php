@@ -624,8 +624,14 @@ class ArkasReportService
         $treasurerName = $primary?->treasurer_name ?: $institution->treasurer_name ?: '.........................';
         $treasurerNip = $primary?->treasurer_nip ?: $institution->treasurer_nip ?: '-';
 
+        $isManual = $institution->isManualMode();
+        $leaderTitle = $institution->resolvedLeaderTitle();
+
         return [
             'tahun_anggaran' => $year,
+            'is_manual' => $isManual,
+            'leader_title' => $leaderTitle,
+            'school_label' => $isManual ? 'Nama Lembaga' : 'Nama Sekolah',
             'npsn' => $institution->npsn ?: '-',
             'school_name' => $institution->name,
             'desa_kecamatan' => $desaKecamatan,
@@ -983,9 +989,11 @@ class ArkasReportService
      */
     private function buildRpdK7(array $meta, Collection $entries, array $range): array
     {
+        $sumberDana = trim((string) ($meta['sumber_dana'] ?? 'BOSP'));
+        $fundUpper = str_contains(mb_strtoupper($sumberDana), 'BOS') ? 'DANA BOSP' : mb_strtoupper($sumberDana);
         $meta['orientation'] = 'L';
         $meta['footer_doc_label'] = 'RPD K7';
-        $meta['title'] = 'REKAPITULASI REALISASI PENGGUNAAN DANA BOSP';
+        $meta['title'] = 'REKAPITULASI REALISASI PENGGUNAAN '.$fundUpper;
         $meta['subtitle'] = "{$meta['period_upper_label']} TAHUN : {$meta['tahun_anggaran']}";
 
         $snpLabels = self::SNP_DEFAULTS;

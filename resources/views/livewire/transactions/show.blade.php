@@ -64,6 +64,16 @@
                 >
                     Reset ke Data Asli ARKAS
                 </x-ui.button>
+            @elseif (($transaction->institution?->isManualMode() ?? false) && $transaction->source_transaction_id === null)
+                <x-ui.button
+                    variant="danger"
+                    size="sm"
+                    icon="trash-2"
+                    wire:click="deleteManualTransaction"
+                    wire:confirm="Hapus transaksi manual ini beserta baris Buku Kas terkait?"
+                >
+                    Hapus Transaksi
+                </x-ui.button>
             @endif
         </div>
     </div>

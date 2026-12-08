@@ -34,6 +34,23 @@ class Institution extends Model
         'admin',
     ];
 
+    /** @var array<string, string> */
+    public const CATEGORY_OPTIONS = [
+        'Sekolah' => 'Sekolah / Madrasah',
+        'Panitia Pembangunan / Revitalisasi' => 'Panitia Pembangunan / Revitalisasi (DAK)',
+        'Yayasan / Lembaga Swasta' => 'Yayasan / Lembaga Pendidikan',
+        'Lembaga Masyarakat / Lainnya' => 'Lembaga Masyarakat / Lainnya',
+    ];
+
+    /** @var array<string, string> */
+    public const LEADER_TITLE_OPTIONS = [
+        'Kepala Sekolah' => 'Kepala Sekolah',
+        'Ketua Panitia' => 'Ketua Panitia',
+        'Pimpinan Lembaga' => 'Pimpinan Lembaga',
+        'Direktur' => 'Direktur',
+        'Ketua' => 'Ketua',
+    ];
+
     protected $fillable = [
         'name',
         'npsn',
@@ -41,6 +58,9 @@ class Institution extends Model
         'phone',
         'email',
         'education_level',
+        'management_mode',
+        'institution_category',
+        'leader_title',
         'principal_name',
         'principal_nip',
         'treasurer_name',
@@ -48,6 +68,18 @@ class Institution extends Model
         'is_public_enabled',
         'public_slug',
     ];
+
+    public function isManualMode(): bool
+    {
+        return ($this->management_mode ?? 'arkas') === 'manual';
+    }
+
+    public function resolvedLeaderTitle(): string
+    {
+        $title = trim((string) ($this->leader_title ?? ''));
+
+        return $title !== '' ? $title : 'Kepala Sekolah';
+    }
 
     protected function casts(): array
     {

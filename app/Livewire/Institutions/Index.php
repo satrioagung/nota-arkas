@@ -42,6 +42,10 @@ class Index extends Component
 
     public string $education_level = '';
 
+    public string $institution_category = '';
+
+    public string $leader_title = 'Kepala Sekolah';
+
     public string $phone = '';
 
     public string $email = '';
@@ -221,6 +225,8 @@ class Index extends Component
         $this->name = (string) $institution->name;
         $this->npsn = (string) ($institution->npsn ?? '');
         $this->education_level = (string) ($institution->education_level ?? '');
+        $this->institution_category = (string) ($institution->institution_category ?? 'Sekolah');
+        $this->leader_title = $institution->resolvedLeaderTitle();
         $this->phone = (string) ($institution->phone ?? '');
         $this->email = (string) ($institution->email ?? '');
         $this->address = (string) ($institution->address ?? '');
@@ -248,6 +254,8 @@ class Index extends Component
                 Rule::unique('institutions', 'npsn')->ignore($this->editingId),
             ],
             'education_level' => ['nullable', 'string', 'max:50'],
+            'institution_category' => ['nullable', 'string', 'max:80'],
+            'leader_title' => ['required', 'string', 'max:80'],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:120'],
             'address' => ['nullable', 'string', 'max:1000'],

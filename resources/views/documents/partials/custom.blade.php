@@ -124,7 +124,7 @@
                         <strong>{{ $effective['penyedia']['owner'] ?: $effective['penyedia']['nama'] }}</strong>
                     </td>
                     <td width="50%">
-                        {{ $cityPrefix.$tanggalDokumen }}<br>Pihak Pertama / Kepala Sekolah
+                        {{ $cityPrefix.$tanggalDokumen }}<br>Pihak Pertama / {{ $institution?->resolvedLeaderTitle() ?? 'Kepala Sekolah' }}
                         <div class="ttd-visual">
                             @if ($showStamp)
                                 <img src="{{ $assets['stamp'] }}" alt="Stempel Sekolah" class="stamp-img">
@@ -138,7 +138,7 @@
                     </td>
                 @else
                     <td width="50%">
-                        Mengetahui,<br>Kepala Sekolah
+                        Mengetahui,<br>{{ $institution?->resolvedLeaderTitle() ?? 'Kepala Sekolah' }}
                         <div class="ttd-visual">
                             @if ($showStamp)
                                 <img src="{{ $assets['stamp'] }}" alt="Stempel Sekolah" class="stamp-img">

@@ -69,14 +69,18 @@
                     'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700' => $tab !== 'arkas',
                 ])
             >
-                <x-ui.icon name="database" class="h-4 w-4" />
-                <span>Data &amp; Sinkronisasi ARKAS</span>
+                <x-ui.icon :name="($activeInstitution?->isManualMode() ?? false) ? 'file-spreadsheet' : 'database'" class="h-4 w-4" />
+                <span>{{ ($activeInstitution?->isManualMode() ?? false) ? 'Impor Data Excel' : 'Data & Sinkronisasi ARKAS' }}</span>
             </button>
         </div>
     </div>
 
     @if ($tab === 'arkas')
-        <livewire:arkas.import-index />
+        @if ($activeInstitution?->isManualMode())
+            <livewire:manual.excel-import />
+        @else
+            <livewire:arkas.import-index />
+        @endif
     @else
     {{-- Pengaturan Halaman Publikasi Transparansi --}}
     @if ($activeInstitution)
@@ -378,6 +382,22 @@
                     label="Jenjang Pendidikan"
                     placeholder="Pilih jenjang"
                     :options="$educationLevels"
+                />
+
+                <x-ui.select
+                    wire:model="institution_category"
+                    name="institution_category"
+                    label="Kategori Lembaga"
+                    placeholder="Pilih kategori"
+                    :options="\App\Models\Institution::CATEGORY_OPTIONS"
+                />
+
+                <x-ui.input
+                    wire:model="leader_title"
+                    name="leader_title"
+                    label="Sebutan Jabatan Pimpinan (Cetakan)"
+                    placeholder="Kepala Sekolah / Ketua Panitia / Pimpinan"
+                    required
                 />
 
                 <x-ui.input

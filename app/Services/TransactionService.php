@@ -182,6 +182,7 @@ class TransactionService
             $transaction->update($updatePayload);
 
             $this->statusService->sync($transaction);
+            app(ManualLedgerService::class)->syncTransactionToLedger($transaction->fresh('institution'));
 
             return $transaction->fresh(['penyedia', 'items', 'attachments', 'audits']);
         });
@@ -572,6 +573,7 @@ class TransactionService
 
         $transaction->updateQuietly(['manual_data' => $manual]);
         $this->statusService->sync($transaction->fresh());
+        app(ManualLedgerService::class)->syncTransactionToLedger($transaction->fresh('institution'));
 
         $transaction->audits()->create([
             'user_id' => Auth::id(),

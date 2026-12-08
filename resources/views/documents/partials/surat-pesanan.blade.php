@@ -186,7 +186,7 @@
             <tr>
                 <td width="55%"></td>
                 <td width="45%">
-                    <div>Kepala Sekolah</div>
+                    <div>{{ $institution?->resolvedLeaderTitle() ?? 'Kepala Sekolah' }}</div>
                     <div><strong>{{ $schoolName }}</strong></div>
                     <div class="ttd-visual">
                         @if ($showStamp)

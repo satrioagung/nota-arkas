@@ -5,6 +5,7 @@ use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BukuKasController;
 use App\Http\Controllers\DocumentTemplateController;
 use App\Http\Controllers\InstitutionAssetController;
+use App\Http\Controllers\ManualImportController;
 use App\Http\Controllers\PublicTransparencyController;
 use App\Http\Controllers\TransactionAttachmentController;
 use App\Http\Controllers\TransactionDocumentController;
@@ -48,6 +49,9 @@ Route::middleware('auth')->group(function () {
         ->name('arkas.index');
     Route::post('/data-arkas/upload-chunk', [ArkasUploadController::class, 'uploadChunk'])
         ->name('arkas.upload-chunk');
+
+    Route::get('/manual/template-excel', [ManualImportController::class, 'downloadTemplate'])
+        ->name('manual.excel.template');
 
     Route::get('/transaksi', TransactionsIndex::class)->name('transaksi.index');
     Route::get('/transaksi/batch/{token}/download', [TransactionDocumentController::class, 'batchDownload'])
